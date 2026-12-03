@@ -82,10 +82,11 @@ def cv_auc(X, y, seed, groups=None):
 
 
 def _resample_gain(X0, X1, y, b):
-    """Cross-validated AUC gain on bootstrap resample b of participants; both models use the same folds."""
+    """AUC gain on bootstrap resample b of participants, averaged over config.CV_REPEATS splits as in auc_gain."""
     drawn = np.random.default_rng([config.SEED, b]).integers(0, len(y), len(y))
-    seed = config.SEED + b
-    return cv_auc(X1[drawn], y[drawn], seed, drawn) - cv_auc(X0[drawn], y[drawn], seed, drawn)
+    seeds = range(config.SEED, config.SEED + config.CV_REPEATS)
+    return float(np.mean([cv_auc(X1[drawn], y[drawn], s, drawn) - cv_auc(X0[drawn], y[drawn], s, drawn)
+                          for s in seeds]))
 
 
 def auc_gain(X0, X1, y):
