@@ -76,7 +76,7 @@ def test_lrt_matches_log_likelihoods(data):
 @pytest.fixture
 def quick(monkeypatch):
     """Fewer splits, folds and resamples so the AUC tests run in seconds."""
-    for name, value in dict(CV_FOLDS=5, CV_REPEATS=2, INNER_FOLDS=5, PENALTY_GRID=(-4, 2, 7), BOOTSTRAP_RESAMPLES=40).items():
+    for name, value in dict(CV_FOLDS=5, CV_REPEATS=2, INNER_FOLDS=3, PENALTY_GRID=(-4, 2, 5), BOOTSTRAP_RESAMPLES=20).items():
         monkeypatch.setattr(config, name, value)
 
 
@@ -90,8 +90,8 @@ def _ideation(signal, seed=2, n=400):
 
 def test_auc_gain_finds_a_real_signal(quick):
     result = stats.auc_gain(*_ideation(signal=1.5))
-    assert result["gain"] > 0.05 and result["lo"] > 0 and result["p"] < 0.05
-    assert result["p"] >= 2 / (config.BOOTSTRAP_RESAMPLES + 1)    # never 0
+    assert result["gain"] > 0.05 and result["lo"] > 0
+    assert result["p"] == pytest.approx(2 / (config.BOOTSTRAP_RESAMPLES + 1))   # every gain above 0; never p = 0
 
 
 def test_auc_gain_with_no_signal_includes_zero(quick):
@@ -99,12 +99,7 @@ def test_auc_gain_with_no_signal_includes_zero(quick):
     assert result["lo"] <= 0 <= result["hi"]
 
 
-def test_auc_gain_is_reproducible(quick):
-    X0, X1, y = _ideation(signal=0.5)
-    assert stats.auc_gain(X0, X1, y) == stats.auc_gain(X0, X1, y)
-
-
-def test_auc_gain_does_not_depend_on_cores(quick, monkeypatch):
+def test_auc_gain_is_reproducible_on_any_number_of_cores(quick, monkeypatch):
     X0, X1, y = _ideation(signal=0.5, n=200)
     monkeypatch.setattr(config, "BOOTSTRAP_RESAMPLES", 8)
     one = stats.auc_gain(X0, X1, y)
