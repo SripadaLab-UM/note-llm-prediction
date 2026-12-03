@@ -11,6 +11,8 @@ No data are included. The code reads a folder of CSV files described in [docs/da
 | [config.py](config.py) | analysis settings |
 | [schema.py](schema.py) | input tables |
 | [inputs.py](inputs.py) | reads and checks the input folder |
+| [stats.py](stats.py) | statistics used by the steps |
+| [01_build_sample.py](01_build_sample.py) | index notes, inclusion rules, survey scores |
 | [synthetic/make_synthetic.py](synthetic/make_synthetic.py) | made-up input folder |
 | [tests/](tests) | tests |
 
@@ -24,6 +26,10 @@ pip install -r requirements.txt
 
 ```bash
 python synthetic/make_synthetic.py
+```
+
+```bash
+python 01_build_sample.py synthetic/data outputs
 ```
 
 ```bash

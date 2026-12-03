@@ -45,7 +45,7 @@ TABLES = {
             "race": ("str?", "race as answered on the baseline survey; several answers joined by '; '"),
             "hispanic": ("str?", "'yes' or 'no' as answered on the baseline survey"),
             "education": ("str?", "highest education as answered on the baseline survey"),
-            "withdrawn_day": ("int?", "day the participant withdrew; blank if they did not"),
+            "index_day": ("int?", "day of the first scheduled study appointment; its note is the index note"),
         },
     },
     "notes": {
@@ -53,7 +53,7 @@ TABLES = {
         "key": ["person", "visit", "note_order"],
         "columns": {
             "person": ("str", "pseudonymous participant code"),
-            "visit": ("str", "visit code from the health record, the same for every note of one visit"),
+            "visit": ("str", "visit number from the health record, the same for every note of one visit"),
             "note_order": ("int", "order of the note within its visit, by service time, starting at 1"),
             "day": ("int", "day of the visit"),
             "status": ("str", "appointment status in the health record, e.g. 'Completed'"),
