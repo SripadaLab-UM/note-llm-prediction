@@ -1,9 +1,35 @@
 # Note LLM prediction
 
-Code for "Large Language Model-Scored Clinical Notes to Predict Psychiatric Symptom Change" (manuscript in preparation).
+Code for "Large Language Model-Scored Clinical Notes to Predict Psychiatric Symptom Change" (in preparation).
 
-Large language models rate the PHQ-9, GAD-7, PCL-5 and PANSI items from masked psychiatric intake notes. The analyses test agreement with baseline self-report and prediction of week 6 and week 18 self-report beyond baseline measures, in the COMPASS cohort at Michigan Medicine.
+No data are included. The code reads a folder of CSV files described in [docs/data.md](docs/data.md).
 
-This repository holds only the code behind the results in the paper. It contains no data. Clinical notes are protected health information and cannot be shared.
+## Files
 
-Status: in preparation.
+| File | Contents |
+|---|---|
+| [config.py](config.py) | analysis settings |
+| [schema.py](schema.py) | input tables |
+| [inputs.py](inputs.py) | reads and checks the input folder |
+| [synthetic/make_synthetic.py](synthetic/make_synthetic.py) | made-up input folder |
+| [tests/](tests) | tests |
+
+## Running it
+
+Python 3.12.
+
+```bash
+pip install -r requirements.txt
+```
+
+```bash
+python synthetic/make_synthetic.py
+```
+
+```bash
+pytest -q
+```
+
+## License
+
+[GPL-3.0-or-later](LICENSE).
