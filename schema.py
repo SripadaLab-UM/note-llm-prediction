@@ -74,14 +74,14 @@ TABLES = {
         "key": ["person", "visit", "note_order"],
         "columns": {
             "person": ("str", "pseudonymous participant code"),
-            "visit": ("str", "visit code, the same for every note of one visit"),
+            "visit": ("str", "visit code from the health record, the same for every note of one visit"),
             "note_order": ("int", "order of the note within its visit, by service time, starting at 1"),
             "day": ("int", "day of the visit"),
             "status": ("str", "appointment status in the health record, e.g. 'Completed'"),
             "visit_type": ("str?", "visit type in the health record"),
             "department": ("str?", "clinic name in the health record"),
             "department_type": ("str?", "clinic group: RUB clinics, UHS, or another group"),
-            "ambient": ("flag?", "1 if the clinician used ambient AI documentation for this visit"),
+            "ambient": ("flag?", "1 if the health record marks this note as written with ambient AI documentation"),
             "text": ("str", "note text as written, before any masking"),
         },
     },
@@ -98,23 +98,27 @@ TABLES = {
     },
     "llm_items": {
         "grain": "one row per participant, note version, model, questionnaire and item",
-        "key": ["person", "version", "model", "questionnaire", "item"],
+        "key": ["person", "visit", "version", "model", "questionnaire", "item"],
         "columns": {
             "person": ("str", "pseudonymous participant code"),
+            "visit": ("str", "visit code of the rated note, as in notes.csv"),
             "version": ("str", "note version rated, one of VERSIONS"),
             "model": ("str", "language model name"),
             "questionnaire": ("str", "one of QUESTIONNAIRES"),
-            "item": ("int", "item number within the questionnaire, starting at 1"),
-            "answer": ("str?", "answer option the model chose; blank if no valid answer after every attempt"),
+            "item": ("int", "position of the item in the rated list, starting at 1 (PANSI negative: 1-8 for "
+                             "original items 1, 3, 4, 5, 7, 9, 10, 11)"),
+            "answer": ("str?", "answer option the model chose; blank if no valid answer after every attempt; "
+                               "the first stored answer if the item was rated in more than one run"),
             "value": ("float?", "score of the chosen option; blank if no valid answer"),
             "prompt_sha256": ("str", "SHA-256 of the exact prompt text sent, to check the prompt the code builds"),
         },
     },
     "llm_global": {
         "grain": "one row per participant, note version, model and questionnaire",
-        "key": ["person", "version", "model", "questionnaire"],
+        "key": ["person", "visit", "version", "model", "questionnaire"],
         "columns": {
             "person": ("str", "pseudonymous participant code"),
+            "visit": ("str", "visit code of the rated note, as in notes.csv"),
             "version": ("str", "note version rated, one of VERSIONS"),
             "model": ("str", "language model name"),
             "questionnaire": ("str", "one of QUESTIONNAIRES"),
@@ -124,19 +128,23 @@ TABLES = {
     },
     "mask_replies": {
         "grain": "one row per participant and masking pass",
-        "key": ["person", "pass"],
+        "key": ["person", "visit", "pass"],
         "columns": {
             "person": ("str", "pseudonymous participant code"),
+            "visit": ("str", "visit code of the rated note, as in notes.csv"),
             "pass": ("str", "'scores' (questionnaire results) or 'assessment' (clinician conclusions)"),
             "model": ("str", "language model that listed the text to remove"),
-            "reply": ("str?", "the model's reply as returned, a JSON list of text pieces to remove"),
+            "reply": ("str?", "the model's reply as returned: a JSON object whose 'removals' list holds the text "
+                              "pieces to remove; blank if the call failed"),
+            "prompt_sha256": ("str", "SHA-256 of the exact prompt text sent"),
         },
     },
     "deid_spans": {
         "grain": "one row per identifier found in a note; a note with none has no rows",
-        "key": ["person", "span_order"],
+        "key": ["person", "visit", "span_order"],
         "columns": {
             "person": ("str", "pseudonymous participant code"),
+            "visit": ("str", "visit code of the rated note, as in notes.csv"),
             "span_order": ("int", "order of the identifier in the note, starting at 1"),
             "label": ("str", "kind of identifier the de-identification model reported"),
             "text": ("str", "the identifier text, removed from every masked version"),

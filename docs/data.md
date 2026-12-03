@@ -38,14 +38,14 @@ One row: clinical note; a visit can have several notes. Key: `person`, `visit`, 
 | Column | Type | Description |
 |---|---|---|
 | `person` | text | pseudonymous participant code |
-| `visit` | text | visit code, the same for every note of one visit |
+| `visit` | text | visit code from the health record, the same for every note of one visit |
 | `note_order` | whole number | order of the note within its visit, by service time, starting at 1 |
 | `day` | whole number | day of the visit |
 | `status` | text | appointment status in the health record, e.g. 'Completed' |
 | `visit_type` | text, may be blank | visit type in the health record |
 | `department` | text, may be blank | clinic name in the health record |
 | `department_type` | text, may be blank | clinic group: RUB clinics, UHS, or another group |
-| `ambient` | flag, may be blank | 1 if the clinician used ambient AI documentation for this visit |
+| `ambient` | flag, may be blank | 1 if the health record marks this note as written with ambient AI documentation |
 | `text` | text | note text as written, before any masking |
 
 ## `surveys.csv`
@@ -62,26 +62,28 @@ One row: participant, wave and measure. Key: `person`, `wave`, `measure`.
 
 ## `llm_items.csv`
 
-One row: participant, note version, model, questionnaire and item. Key: `person`, `version`, `model`, `questionnaire`, `item`.
+One row: participant, note version, model, questionnaire and item. Key: `person`, `visit`, `version`, `model`, `questionnaire`, `item`.
 
 | Column | Type | Description |
 |---|---|---|
 | `person` | text | pseudonymous participant code |
+| `visit` | text | visit code of the rated note, as in notes.csv |
 | `version` | text | note version rated, one of VERSIONS |
 | `model` | text | language model name |
 | `questionnaire` | text | one of QUESTIONNAIRES |
-| `item` | whole number | item number within the questionnaire, starting at 1 |
-| `answer` | text, may be blank | answer option the model chose; blank if no valid answer after every attempt |
+| `item` | whole number | position of the item in the rated list, starting at 1 (PANSI negative: 1-8 for original items 1, 3, 4, 5, 7, 9, 10, 11) |
+| `answer` | text, may be blank | answer option the model chose; blank if no valid answer after every attempt; the first stored answer if the item was rated in more than one run |
 | `value` | number, may be blank | score of the chosen option; blank if no valid answer |
 | `prompt_sha256` | text | SHA-256 of the exact prompt text sent, to check the prompt the code builds |
 
 ## `llm_global.csv`
 
-One row: participant, note version, model and questionnaire. Key: `person`, `version`, `model`, `questionnaire`.
+One row: participant, note version, model and questionnaire. Key: `person`, `visit`, `version`, `model`, `questionnaire`.
 
 | Column | Type | Description |
 |---|---|---|
 | `person` | text | pseudonymous participant code |
+| `visit` | text | visit code of the rated note, as in notes.csv |
 | `version` | text | note version rated, one of VERSIONS |
 | `model` | text | language model name |
 | `questionnaire` | text | one of QUESTIONNAIRES |
@@ -90,22 +92,25 @@ One row: participant, note version, model and questionnaire. Key: `person`, `ver
 
 ## `mask_replies.csv`
 
-One row: participant and masking pass. Key: `person`, `pass`.
+One row: participant and masking pass. Key: `person`, `visit`, `pass`.
 
 | Column | Type | Description |
 |---|---|---|
 | `person` | text | pseudonymous participant code |
+| `visit` | text | visit code of the rated note, as in notes.csv |
 | `pass` | text | 'scores' (questionnaire results) or 'assessment' (clinician conclusions) |
 | `model` | text | language model that listed the text to remove |
-| `reply` | text, may be blank | the model's reply as returned, a JSON list of text pieces to remove |
+| `reply` | text, may be blank | the model's reply as returned: a JSON object whose 'removals' list holds the text pieces to remove; blank if the call failed |
+| `prompt_sha256` | text | SHA-256 of the exact prompt text sent |
 
 ## `deid_spans.csv`
 
-One row: identifier found in a note; a note with none has no rows. Key: `person`, `span_order`.
+One row: identifier found in a note; a note with none has no rows. Key: `person`, `visit`, `span_order`.
 
 | Column | Type | Description |
 |---|---|---|
 | `person` | text | pseudonymous participant code |
+| `visit` | text | visit code of the rated note, as in notes.csv |
 | `span_order` | whole number | order of the identifier in the note, starting at 1 |
 | `label` | text | kind of identifier the de-identification model reported |
 | `text` | text | the identifier text, removed from every masked version |

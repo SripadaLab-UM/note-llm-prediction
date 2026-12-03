@@ -122,6 +122,7 @@ def make(people: int, seed: int) -> dict[str, pd.DataFrame]:
     ### Stored model outputs ###
     items, globals_, replies, spans = [], [], [], []
     for i, p in enumerate(persons):
+        visit = f"V{i:05d}A"               # the index visit written above
         for version_index, version in enumerate(schema.VERSIONS):
             # more masking leaves less in the note, so answers follow the person's level less closely
             signal = 1.0 - 0.08 * version_index
@@ -136,23 +137,25 @@ def make(people: int, seed: int) -> dict[str, pd.DataFrame]:
                             v = lo + (hi - lo) * (0.35 + 0.18 * signal * level[i] + rng.normal(0, 0.18))
                             value = float(np.clip(round(v), lo, hi))
                             answer = f"option {int(value)}"
-                        items.append(dict(person=p, version=version, model=model, questionnaire=questionnaire,
+                        items.append(dict(person=p, visit=visit, version=version, model=model, questionnaire=questionnaire,
                                           item=item, answer=answer, value=value,
                                           prompt_sha256=sha("item", p, version, questionnaire, item)))
             for questionnaire, (n_items, lo, hi) in ITEMS.items():
                 if questionnaire == "pcl5" and not trauma[i]:
                     continue
                 total = n_items * (lo + (hi - lo) * (0.35 + 0.18 * signal * level[i])) + rng.normal(0, 2)
-                globals_.append(dict(person=p, version=version, model=config.GLOBAL_MODEL,
+                globals_.append(dict(person=p, visit=visit, version=version, model=config.GLOBAL_MODEL,
                                      questionnaire=questionnaire,
                                      value=float(np.clip(round(total), n_items * lo, n_items * hi)),
                                      prompt_sha256=sha("global", p, version, questionnaire)))
-        replies.append(dict(person=p, pass_="scores", model=config.MASK_MODEL,
-                            reply=json.dumps(["PHQ-9 score today"]) if rng.random() > 0.02 else "not json"))
-        replies.append(dict(person=p, pass_="assessment", model=config.MASK_MODEL,
-                            reply=json.dumps(["No acute safety concerns voiced today."])))
+        replies.append(dict(person=p, visit=visit, pass_="scores", model=config.MASK_MODEL,
+                            reply=json.dumps({"removals": [{"text": "PHQ-9 score today"}]})
+                            if rng.random() > 0.02 else "not json", prompt_sha256=sha("mask", p, "scores")))
+        replies.append(dict(person=p, visit=visit, pass_="assessment", model=config.MASK_MODEL,
+                            reply=json.dumps({"removals": [{"text": "No acute safety concerns voiced today."}]}),
+                            prompt_sha256=sha("mask", p, "assessment")))
         if rng.random() < 0.3:
-            spans.append(dict(person=p, span_order=1, label="private_date", text="today"))
+            spans.append(dict(person=p, visit=visit, span_order=1, label="private_date", text="today"))
     mask_replies = pd.DataFrame(replies).rename(columns={"pass_": "pass"})
 
     return {"participants": participants, "notes": notes, "surveys": surveys,
