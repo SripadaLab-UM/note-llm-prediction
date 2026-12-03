@@ -61,6 +61,8 @@ def _broken(folder, tmp_path, table, change):
     ("notes", lambda f: f.assign(ambient="2"), "not of type flag"),
     ("notes", lambda f: pd.concat([f, f.head(1)]), "repeat the key"),
     ("surveys", lambda f: f.assign(measure="phq_total"), "values not allowed"),
+    ("surveys", lambda f: f.assign(value=f["value"].where(f["measure"] != "phq9_total", "28")),
+     "values of phq9_total outside 0 to 27"),
     ("participants", lambda f: f.assign(person=""), "blank values in a required column"),
     ("llm_items", lambda f: f.assign(item="1.5"), "not of type int"),
     ("llm_items", lambda f: f.assign(item=f["item"].where(f["questionnaire"] != "pansi_neg", "2")),

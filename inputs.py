@@ -90,6 +90,12 @@ def check_table(name: str, table: pd.DataFrame) -> tuple[pd.DataFrame, list[str]
             unknown = set(table[column].dropna()) - allowed
             if unknown:
                 problems.append(f"{name}.{column}: values not allowed {sorted(unknown)[:10]}")
+    if name == "surveys":
+        for measure, (low, high) in schema.MEASURES.items():
+            values = table.loc[table["measure"] == measure, "value"].dropna()
+            outside = int(((values < low) | (values > high)).sum()) if low is not None else 0
+            if outside:
+                problems.append(f"surveys.value: {outside} values of {measure} outside {low} to {high}")
     if "item" in table and "questionnaire" in table:
         valid = {(q, i) for q, items in schema.ITEMS.items() for i in items}
         pairs = zip(table["questionnaire"], table["item"])
