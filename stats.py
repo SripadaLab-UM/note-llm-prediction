@@ -27,10 +27,11 @@ def fisher_ci(r, n, k):
 
 def partial_r(y, x, covariates=None):
     """Partial correlation of x and y given the covariates: the correlation of their residuals after OLS on the
-    covariates (plain r if there are none). p from t = r sqrt(df / (1 - r^2)), df = n - 2 - k."""
+    covariates (plain r if there are none). p from t = r sqrt(df / (1 - r^2)), df = n - 2 - k, where k is the
+    number of independent covariate columns."""
     n = len(y)
     Z = _design(covariates, n)
-    k = Z.shape[1] - 1
+    k = np.linalg.matrix_rank(Z) - 1
     rx, ry = sm.OLS(x, Z).fit().resid, sm.OLS(y, Z).fit().resid
     r = float(np.corrcoef(rx, ry)[0, 1])
     df = n - 2 - k
@@ -77,7 +78,7 @@ def cv_auc(X, y, seed):
 def auc_gain(X0, X1, y):
     """Cross-validated AUC without (X0) and with (X1) the LLM score, averaged over config.CV_REPEATS splits.
     95% CI and two-sided p of the gain from out-of-bag bootstrap: both models are fitted on each resample of
-    participants and scored on the participants left out."""
+    participants and scored on the participants left out. p = 2 (resamples on the other side of 0 + 1) / (B + 1)."""
     X0, X1, y = np.asarray(X0, float), np.asarray(X1, float), np.asarray(y, int)
     seeds = range(config.SEED, config.SEED + config.CV_REPEATS)
     without = float(np.mean([cv_auc(X0, y, s) for s in seeds]))
@@ -88,12 +89,14 @@ def auc_gain(X0, X1, y):
     for _ in range(config.BOOTSTRAP_RESAMPLES):
         drawn = rng.integers(0, n, n)
         left_out = np.setdiff1d(np.arange(n), drawn)
+        if len(np.unique(y[left_out])) < 2:
+            raise ValueError("a bootstrap resample left out participants of only one outcome class")
         auc0, auc1 = (roc_auc_score(y[left_out], _fit_predict(X[drawn], y[drawn], X[left_out], groups=drawn))
                       for X in (X0, X1))
         gains.append(auc1 - auc0)
     gains = np.array(gains)
     lo, hi = np.percentile(gains, [2.5, 97.5])
-    p = min(1.0, 2 * min(np.mean(gains <= 0), np.mean(gains >= 0)))
+    p = min(1.0, 2 * (min(np.sum(gains <= 0), np.sum(gains >= 0)) + 1) / (len(gains) + 1))
     return dict(auc_without=without, auc_with=with_llm, gain=with_llm - without, lo=float(lo), hi=float(hi),
                 p=float(p), n=n, events=int(y.sum()))
 
