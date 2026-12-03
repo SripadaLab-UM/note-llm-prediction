@@ -89,10 +89,8 @@ def _resample_gain(X0, X1, y, b):
 
 
 def auc_gain(X0, X1, y):
-    """Cross-validated AUC without (X0) and with (X1) the LLM score, averaged over config.CV_REPEATS splits.
-    95% CI and two-sided p of the gain from bootstrapping the whole procedure: participants are resampled and the
-    cross-validated gain is computed on each resample. p = 2 (resamples on the other side of 0 + 1) / (B + 1).
-    Resamples run on config.JOBS cores; the result does not depend on it."""
+    """Cross-validated AUC without (X0) and with (X1) the LLM score, mean of config.CV_REPEATS splits. 95% CI and
+    p of the gain by bootstrapping participants and repeating the cross-validation on each resample."""
     X0, X1, y = np.asarray(X0, float), np.asarray(X1, float), np.asarray(y, int)
     seeds = range(config.SEED, config.SEED + config.CV_REPEATS)
     without = float(np.mean([cv_auc(X0, y, s) for s in seeds]))
