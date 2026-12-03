@@ -9,7 +9,9 @@ BASELINE_WINDOW_DAYS = 30        # notes within this many days of the baseline s
 RATER_MODELS = ["gpt-4.1-mini", "gpt-4.1", "gpt-5.6-terra", "gpt-6-luna", "gpt-6-sol"]  # oldest to newest
 GLOBAL_MODEL = "gpt-5.6-terra"   # overall rating per questionnaire
 MASK_MODEL = "gpt-6.1-sol"       # finds text to mask; not a rater
-PRIMARY_VERSION = "llm_rules_deid"
+
+### Rating ###
+PRIMARY_VERSION = "llm_rules_deid"  # note version for the main results
 ANSWER_ATTEMPTS = 5              # tries per item to get a valid answer option
 
 ### Covariates (schema.MEASURES names and demographic codes built from participants.csv) ###
@@ -21,15 +23,17 @@ DEMOGRAPHICS = ["age", "female", "gender_other", "race_asian", "race_black", "ra
                 "edu_less_hs", "edu_hs", "edu_some_college", "edu_trade", "edu_associate", "edu_master",
                 "edu_doctorate", "dept_uhs", "dept_other"]  # references: male, White, bachelor's, RUB clinics
 
-### Suicidal ideation prediction ###
+### Suicidal ideation ###
 IDEATION_THRESHOLD = 8           # any ideation = PANSI negative total above this (8 = 'none of the time' on every item)
+
+### Cross-validation and bootstrap ###
 CV_FOLDS = 10                    # outer folds
 CV_REPEATS = 10                  # outer splits averaged
 INNER_FOLDS = 10                 # folds for choosing the L2 penalty
 PENALTY_GRID = (-6, 4, 101)      # C from 1e-6 to 1e4, 101 log-spaced values
 BOOTSTRAP_RESAMPLES = 500        # for the AUC gain interval
 JOBS = 1                         # CPU cores for the bootstrap (-1 = all); results are the same
-SEED = 0
+SEED = 0                         # for folds and bootstrap resamples
 
 ### Reporting ###
 SMALL_CELL = 11                  # smaller categories are merged in tables; no participant is left out
