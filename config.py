@@ -12,7 +12,7 @@ MASK_MODEL = "gpt-6.1-sol"       # finds text to mask; not a rater
 PRIMARY_VERSION = "llm_rules_deid"
 ANSWER_ATTEMPTS = 5              # tries per item to get a valid answer option
 
-### Covariates (names from schema.MEASURES and the demographic codes built in 01_build_sample.py) ###
+### Covariates (schema.MEASURES names and demographic codes built from participants.csv) ###
 OWN_BASELINE = {"phq9": "phq9_total", "gad7": "gad7_total", "pcl5": "pcl5_total", "pansi_neg": "pansi_neg_mean"}
 # PCL-5 is left out: only participants who endorsed the trauma question were asked it.
 SYMPTOMS = ["phq9_total", "gad7_total", "pansi_neg_mean", "pansi_pos_mean", "pain_nrs", "assist_total"]

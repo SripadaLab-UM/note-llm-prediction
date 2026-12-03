@@ -10,7 +10,7 @@ Status: in preparation. The input format, its checks and the made-up example dat
 
 ## What the code reads
 
-The analysis reads one folder of CSV files described in [docs/data.md](docs/data.md) and in [schema.py](schema.py): participants, clinical notes, survey scores, and the stored answers of the language models. Dates are replaced by days from consent. The study's exports are put into this format before the analysis; that step only renames columns, fixes types and links identifiers. Every rule that decides which notes, people or values enter a result is in this repository.
+The analysis reads one folder of CSV files described in [docs/data.md](docs/data.md) and in [schema.py](schema.py): participants, clinical notes, survey scores, and the stored answers of the language models. Dates are replaced by days from consent. The study's exports are reshaped into these tables before the analysis. Every rule that decides which notes and people enter a result is in this repository.
 
 The language-model answers are stored, not requested again on each run. The code rebuilds every prompt and checks that it is identical to the prompt behind the stored answer it uses.
 
@@ -19,8 +19,8 @@ The language-model answers are stored, not requested again on each run. The code
 | File | What it does |
 |---|---|
 | [config.py](config.py) | every analysis choice: inclusion rules, models, covariates, cross-validation and bootstrap settings |
-| [schema.py](schema.py) | the input tables: grain, keys, columns, allowed values |
-| [inputs.py](inputs.py) | reads the input folder and stops with a list of problems if it does not match the schema |
+| [schema.py](schema.py) | the input tables: grain, keys, columns |
+| [inputs.py](inputs.py) | reads the input folder, checks it against the schema and the allowed values, and stops with a list of problems |
 | [synthetic/make_synthetic.py](synthetic/make_synthetic.py) | writes a made-up input folder, so every step runs without study data |
 | [tests/](tests) | checks of the input rules, and a guard that fails if any data file is tracked in git |
 

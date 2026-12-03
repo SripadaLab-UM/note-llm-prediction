@@ -5,7 +5,9 @@ import subprocess
 
 from conftest import ROOT
 
-DATA_ENDINGS = (".csv", ".tsv", ".txt", ".pkl", ".pickle", ".parquet", ".jsonl", ".xlsx", ".xls", ".sav", ".dta")
+# Same file types as .gitignore.
+DATA_ENDINGS = (".csv", ".tsv", ".txt", ".pkl", ".pickle", ".parquet", ".feather", ".json", ".jsonl", ".xlsx",
+                ".xls", ".sav", ".dta", ".rds", ".rdata", ".npy", ".npz", ".gz", ".zip", ".ipynb")
 ALLOWED = {"requirements.txt", "LICENSE"}
 
 

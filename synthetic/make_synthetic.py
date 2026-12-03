@@ -25,7 +25,7 @@ ITEMS = {"phq9": (9, 0, 3), "gad7": (7, 0, 3), "pcl5": (20, 0, 4), "pansi_neg": 
 GENDERS = ["Female", "Male", "Non-binary", "Prefer not to answer"]
 RACES = ["White", "Asian", "Black or African American", "White; Asian", "Other"]
 EDUCATION = ["High school graduate", "Some college", "Bachelor's degree", "Master's degree", "Doctorate"]
-DEPARTMENTS = [("RUB PSYCH ADULT", "RUB Clinics"), ("UHS PSYCHIATRY", "UHS"), ("PRIMARY CARE BH", "Other")]
+DEPARTMENTS = [("RUB PSYCH ADULT", "RUB clinics"), ("UHS PSYCHIATRY", "UHS"), ("PRIMARY CARE BH", "Other")]
 FILLER = ("Patient presents for intake. Reports stress at work and trouble sleeping. Lives with partner. "
           "No acute safety concerns voiced today. Plan to follow up in clinic and start therapy.")
 
@@ -93,7 +93,7 @@ def make(people: int, seed: int) -> dict[str, pd.DataFrame]:
                     values.pop(m)
             for measure, value in values.items():
                 lo, hi = schema.MEASURES[measure]
-                if value is not None and lo is not None:
+                if value is not None:
                     value = float(np.clip(round(value, 2), lo, hi))
                 surveys.append(dict(person=p, wave=wave, measure=measure, day=day, value=value))
     surveys = pd.DataFrame(surveys)

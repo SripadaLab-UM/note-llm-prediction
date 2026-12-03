@@ -84,7 +84,7 @@ TABLES = {
         },
     },
     "llm_items": {
-        "grain": "one row per participant, note version, model, questionnaire and item",
+        "grain": "one row per visit, note version, model, questionnaire and item",
         "key": ["person", "visit", "version", "model", "questionnaire", "item"],
         "columns": {
             "person": ("str", "pseudonymous participant code"),
@@ -100,7 +100,7 @@ TABLES = {
         },
     },
     "llm_global": {
-        "grain": "one row per participant, note version, model and questionnaire",
+        "grain": "one row per visit, note version, model and questionnaire",
         "key": ["person", "visit", "version", "model", "questionnaire"],
         "columns": {
             "person": ("str", "pseudonymous participant code"),
@@ -113,14 +113,14 @@ TABLES = {
         },
     },
     "mask_replies": {
-        "grain": "one row per participant and masking pass",
+        "grain": "one row per visit and masking pass",
         "key": ["person", "visit", "pass"],
         "columns": {
             "person": ("str", "pseudonymous participant code"),
             "visit": ("str", "visit code of the rated note, as in notes.csv"),
             "pass": ("str", "'scores' (questionnaire results) or 'assessment' (clinician conclusions)"),
             "model": ("str", "language model that listed the text to remove"),
-            "reply": ("str?", "the model's reply as returned: a JSON object whose 'removals' list holds the text "
+            "reply": ("str?", "the model's reply as returned, normally a JSON object whose 'removals' list holds the text "
                               "pieces to remove; blank if the call failed"),
             "prompt_sha256": ("str", "SHA-256 of the exact prompt text sent"),
         },

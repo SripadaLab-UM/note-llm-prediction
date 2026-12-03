@@ -24,7 +24,12 @@ ALLOWED = {
     ("llm_global", "version"): set(schema.VERSIONS),
     ("llm_global", "questionnaire"): set(schema.QUESTIONNAIRES),
     ("mask_replies", "pass"): {"scores", "assessment"},
+    ("participants", "hispanic"): {"yes", "no"},
 }
+# Survey measures that are flags: 0 or 1, nothing in between.
+FLAG_MEASURES = {"pcl5_asked"}
+# Largest whole number a float holds exactly.
+MAX_INT = 2 ** 53
 
 
 class InputError(ValueError):
@@ -36,11 +41,12 @@ def _convert(values: pd.Series, kind: str) -> tuple[pd.Series, int]:
     those become blank in the returned column."""
     base = kind.rstrip("?")
     if base == "str":
-        return values.astype("string"), 0
+        values = values.astype("string")
+        return values.mask(values.str.strip() == ""), 0   # only spaces counts as blank
     numbers = pd.to_numeric(values, errors="coerce")
     invalid = values.notna() & ~np.isfinite(numbers.fillna(np.inf))   # text, or infinite
     if base == "int":
-        invalid |= numbers.notna() & (numbers != numbers.round())
+        invalid |= numbers.notna() & ((numbers != numbers.round()) | (numbers.abs() > MAX_INT))
     if base == "flag":
         invalid |= numbers.notna() & ~numbers.isin([0, 1])
     numbers = numbers.mask(invalid)
@@ -61,8 +67,8 @@ def check_table(name: str, table: pd.DataFrame) -> tuple[pd.DataFrame, list[str]
         return table, problems
     table = table[list(spec["columns"])].copy()
     for column, (kind, _) in spec["columns"].items():
-        blank = int(table[column].isna().sum())
         table[column], bad = _convert(table[column], kind)
+        blank = int(table[column].isna().sum()) - bad
         if bad:
             problems.append(f"{name}.{column}: {bad} values are not of type {kind.rstrip('?')}")
         if blank and not kind.endswith("?"):
@@ -81,9 +87,11 @@ def check_table(name: str, table: pd.DataFrame) -> tuple[pd.DataFrame, list[str]
     if name == "surveys":
         for measure, (low, high) in schema.MEASURES.items():
             values = table.loc[table["measure"] == measure, "value"].dropna()
-            outside = int(((values < low) | (values > high)).sum()) if low is not None else 0
+            outside = int(((values < low) | (values > high)).sum())
             if outside:
                 problems.append(f"surveys.value: {outside} values of {measure} outside {low} to {high}")
+            if measure in FLAG_MEASURES and not values.isin([0, 1]).all():
+                problems.append(f"surveys.value: {int((~values.isin([0, 1])).sum())} values of {measure} not 0 or 1")
         # Every measure of one wave comes from one survey, so it has one completion day.
         days = table.groupby(["person", "wave"])["day"].nunique(dropna=False)
         if (days > 1).any():
@@ -104,6 +112,8 @@ def _check_links(tables: dict[str, pd.DataFrame]) -> list[str]:
     """Codes that point to a row in another table must find it: every participant is in participants.csv, and
     every rated visit is in notes.csv. Checked only between tables that were read."""
     problems = []
+    # Tables with missing columns are already reported; they are left out here.
+    tables = {n: t for n, t in tables.items() if set(schema.TABLES[n]["columns"]) <= set(t.columns)}
     if "participants" in tables:
         known = set(tables["participants"]["person"].dropna())
         for name, table in tables.items():
@@ -124,13 +134,17 @@ def read_inputs(folder, names=None) -> dict[str, pd.DataFrame]:
     """Read the named tables (all by default) from `folder`, check them, and return them by name."""
     folder = Path(folder)
     tables, problems = {}, []
-    for name in names or schema.TABLES:
+    for name in schema.TABLES if names is None else names:
         path = folder / f"{name}.csv"
         if not path.exists():
             problems.append(f"{name}: file {path.name} not found in {folder}")
             continue
         # Every column is read as text first so that the schema, not pandas, decides each type.
-        raw = pd.read_csv(path, dtype=str, keep_default_na=False, na_values=[""], encoding="utf-8-sig")
+        try:
+            raw = pd.read_csv(path, dtype=str, keep_default_na=False, na_values=[""], encoding="utf-8-sig")
+        except UnicodeDecodeError:
+            problems.append(f"{name}: {path.name} is not UTF-8 text")
+            continue
         tables[name], found = check_table(name, raw)
         problems += found
     problems += _check_links(tables)

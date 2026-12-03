@@ -53,6 +53,13 @@ def _broken(folder, tmp_path, table, change):
     ("deid_spans", lambda f: f.assign(person="S9999"), "not in participants.csv"),
     ("llm_items", lambda f: f.assign(item=f["item"].where(f["questionnaire"] != "pansi_neg", "2")),
      "not in schema.ITEMS"),
+    ("notes", lambda f: f.drop(columns="person"), "missing columns"),
+    ("llm_items", lambda f: f.drop(columns="visit"), "missing columns"),
+    ("notes", lambda f: f.assign(note_order="99999999999999999999"), "not of type int"),
+    ("notes", lambda f: f.assign(text="   "), "blank values in a required column"),
+    ("participants", lambda f: f.assign(hispanic="maybe"), "values not allowed"),
+    ("surveys", lambda f: f.assign(value=f["value"].where(f["measure"] != "pcl5_asked", "0.5")),
+     "values of pcl5_asked not 0 or 1"),
 ])
 def test_broken_folder_is_rejected(synthetic_folder, tmp_path, table, change, message):
     with pytest.raises(InputError, match=message):
@@ -62,3 +69,14 @@ def test_broken_folder_is_rejected(synthetic_folder, tmp_path, table, change, me
 def test_missing_file_is_reported(tmp_path):
     with pytest.raises(InputError, match="not found"):
         read_inputs(tmp_path, ["notes"])
+
+
+def test_file_not_utf8_is_reported(synthetic_folder, tmp_path):
+    folder = _broken(synthetic_folder, tmp_path, "notes", lambda f: f)
+    (folder / "notes.csv").write_bytes("person\n\xe9\n".encode("latin-1"))
+    with pytest.raises(InputError, match="not UTF-8"):
+        read_inputs(folder, ["notes"])
+
+
+def test_empty_list_reads_nothing(tmp_path):
+    assert read_inputs(tmp_path, []) == {}

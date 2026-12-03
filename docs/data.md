@@ -2,9 +2,8 @@
 
 The analysis reads one folder of CSV files: UTF-8, comma separated, one header row, blank cells for missing
 values. `inputs.py` checks the folder against `schema.py` before any step runs; this page describes the same
-tables in words. The study's own exports are turned into this format before the analysis, outside this
-repository; that step only renames columns, fixes types and encodings, links identifiers and replaces dates.
-Every rule that decides which notes, people or values enter a result is in this repository.
+tables in words. The study's own exports are reshaped into these tables before the analysis, outside this
+repository. Every rule that decides which notes and people enter a result is in this repository.
 
 - **Participants** are identified by a pseudonymous code, `person`, the same in every table.
 - **Dates** are not stored. Every `day` counts whole days from the participant's consent date (negative before
@@ -57,7 +56,7 @@ One row: participant, wave and measure. Key: `person`, `wave`, `measure`.
 
 ## `llm_items.csv`
 
-One row: participant, note version, model, questionnaire and item. Key: `person`, `visit`, `version`, `model`, `questionnaire`, `item`.
+One row: visit, note version, model, questionnaire and item. Key: `person`, `visit`, `version`, `model`, `questionnaire`, `item`.
 
 | Column | Type | Description |
 |---|---|---|
@@ -73,7 +72,7 @@ One row: participant, note version, model, questionnaire and item. Key: `person`
 
 ## `llm_global.csv`
 
-One row: participant, note version, model and questionnaire. Key: `person`, `visit`, `version`, `model`, `questionnaire`.
+One row: visit, note version, model and questionnaire. Key: `person`, `visit`, `version`, `model`, `questionnaire`.
 
 | Column | Type | Description |
 |---|---|---|
@@ -87,7 +86,7 @@ One row: participant, note version, model and questionnaire. Key: `person`, `vis
 
 ## `mask_replies.csv`
 
-One row: participant and masking pass. Key: `person`, `visit`, `pass`.
+One row: visit and masking pass. Key: `person`, `visit`, `pass`.
 
 | Column | Type | Description |
 |---|---|---|
@@ -95,7 +94,7 @@ One row: participant and masking pass. Key: `person`, `visit`, `pass`.
 | `visit` | text | visit code of the rated note, as in notes.csv |
 | `pass` | text | 'scores' (questionnaire results) or 'assessment' (clinician conclusions) |
 | `model` | text | language model that listed the text to remove |
-| `reply` | text, may be blank | the model's reply as returned: a JSON object whose 'removals' list holds the text pieces to remove; blank if the call failed |
+| `reply` | text, may be blank | the model's reply as returned, normally a JSON object whose 'removals' list holds the text pieces to remove; blank if the call failed |
 | `prompt_sha256` | text | SHA-256 of the exact prompt text sent |
 
 ## `deid_spans.csv`
