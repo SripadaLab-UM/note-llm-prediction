@@ -25,8 +25,8 @@ one file."""
 
 ### Sample ###
 MIN_WORDS = 50                   # index notes shorter than this (words split on white space) are left out
-# Concurrent validity uses notes within this many days of the baseline survey. Prediction and ideation use every
-# eligible note, and repeat each result within this window as a sensitivity analysis.
+# Every analysis uses notes within this many days of the baseline survey, so "baseline" describes the same period
+# as the note. Prediction and ideation are repeated on every eligible note as a sensitivity analysis.
 BASELINE_WINDOW_DAYS = 30
 # Results leave the secure environment only in cells of at least this many participants (no cells of 1-10, the
 # usual suppression rule for health-record data); smaller categories are merged before reporting.
