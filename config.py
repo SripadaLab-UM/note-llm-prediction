@@ -31,4 +31,4 @@ BOOTSTRAP_RESAMPLES = 500        # for the AUC gain interval
 SEED = 0
 
 ### Reporting ###
-SMALL_CELL = 11                  # smaller result cells are not reported; no participant is left out
+SMALL_CELL = 11                  # smaller categories are merged in tables; no participant is left out
