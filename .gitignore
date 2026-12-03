@@ -1,0 +1,18 @@
+# Never commit data or outputs.
+*.csv
+*.tsv
+*.txt
+*.pkl
+*.parquet
+*.jsonl
+*.xlsx
+data/
+outputs/
+derived/
+# Synthetic example data is the one exception.
+!synthetic/**
+
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
