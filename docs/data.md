@@ -1,15 +1,11 @@
 # Input data
 
-The analysis reads one folder of CSV files: UTF-8, comma separated, one header row, blank cells for missing
-values. `inputs.py` checks the folder against `schema.py` before any step runs; this page describes the same
-tables in words. The study's own exports are reshaped into these tables before the analysis, outside this
-repository. Every rule that decides which notes and people enter a result is in this repository.
+One folder of CSV files (UTF-8, comma separated, one header row, blank cells for missing values), checked by
+`inputs.py` against `schema.py`.
 
-- **Participants** are identified by a pseudonymous code, `person`, the same in every table.
-- **Dates** are not stored. Every `day` counts whole days from the participant's consent date (negative before
-  consent), so intervals between events keep their exact length.
-- **Types:** text, whole number, number, or flag (0 or 1). "May be blank" marks columns that can be missing.
-- `python synthetic/make_synthetic.py` writes a made-up example in this format to `synthetic/data/`.
+- `person`: pseudonymous participant code, the same in every table.
+- `day`: days from the participant's consent date (negative before consent). No dates are stored.
+- Types: text, whole number, number, or flag (0 or 1).
 
 ## `participants.csv`
 
@@ -129,7 +125,7 @@ One row: identifier found in a note; a note with none has no rows. Key: `person`
 
 ## Item numbers
 
-`item` in `llm_items.csv` is the number printed in the published questionnaire. PANSI negative ideation is items 1, 3, 4, 5, 7, 9, 10 and 11 of the 14-item PANSI (Osman et al., 1998); the other six items measure positive ideation and were not rated.
+`item` in `llm_items.csv` is the item number in the published questionnaire.
 
 | Questionnaire | Items rated |
 |---|---|
@@ -140,7 +136,7 @@ One row: identifier found in a note; a note with none has no rows. Key: `person`
 
 ## Note versions
 
-`version` in `llm_items.csv` and `llm_global.csv`, from least to most masked. Each version is built from the one before it by removing text; the primary analysis uses `llm_rules_deid`.
+`version` in `llm_items.csv` and `llm_global.csv`, from least to most masked. Primary: `llm_rules_deid`.
 
 | Version | What was removed |
 |---|---|

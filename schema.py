@@ -1,12 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The clean input folder, table by table.
-
-Every analysis step reads the same folder of CSV files (UTF-8, comma separated, one header row). This module
-says what each file holds; `inputs.py` checks a folder against it before any step runs, and `docs/data.md`
-explains each column in words. A participant is identified by a pseudonymous code (`person`) that is the same
-in every table. Dates are not stored: every `day` column counts whole days from the participant's consent date
-(negative before consent).
-"""
+"""Input tables, one CSV file each. Checked by `inputs.py`; described in `docs/data.md`."""
 
 # Waves of the self-report surveys.
 WAVES = ["baseline", "week6", "week18", "month12"]
@@ -31,8 +24,7 @@ VERSIONS = ["raw", "regex", "rules", "llm_rules", "llm_rules_deid", "no_assessme
 
 QUESTIONNAIRES = ["phq9", "gad7", "pcl5", "pansi_neg"]
 
-# Item numbers the models rated, as printed in each published questionnaire. PANSI negative ideation is items
-# 1, 3, 4, 5, 7, 9, 10 and 11 of the 14-item PANSI (Osman et al., 1998); the other six measure positive ideation.
+# Item numbers rated, as printed in each questionnaire.
 ITEMS = {
     "phq9": list(range(1, 10)),
     "gad7": list(range(1, 8)),
