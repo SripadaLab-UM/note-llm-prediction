@@ -3,6 +3,7 @@
 
 import numpy as np
 import pytest
+from joblib import parallel_backend
 import statsmodels.api as sm
 from scipy import stats as sp
 from sklearn.linear_model import LinearRegression, LogisticRegression
@@ -75,7 +76,7 @@ def test_lrt_matches_log_likelihoods(data):
 @pytest.fixture
 def quick(monkeypatch):
     """Fewer splits, folds and resamples so the AUC tests run in seconds."""
-    for name, value in dict(CV_REPEATS=2, INNER_FOLDS=5, PENALTY_GRID=(-4, 2, 7), BOOTSTRAP_RESAMPLES=40).items():
+    for name, value in dict(CV_FOLDS=5, CV_REPEATS=2, INNER_FOLDS=5, PENALTY_GRID=(-4, 2, 7), BOOTSTRAP_RESAMPLES=40).items():
         monkeypatch.setattr(config, name, value)
 
 
@@ -103,11 +104,10 @@ def test_auc_gain_is_reproducible(quick):
     assert stats.auc_gain(X0, X1, y) == stats.auc_gain(X0, X1, y)
 
 
-def test_auc_gain_stops_when_a_left_out_set_has_one_class(quick, monkeypatch):
-    monkeypatch.setattr(stats, "cv_auc", lambda X, y, seed: 0.5)
-    monkeypatch.setattr(stats, "_fit_predict", lambda X_train, y_train, X_test, groups=None: np.zeros(len(X_test)))
-    y = np.zeros(20, int)
-    y[0] = 1                                                    # one event: most resamples leave it out
-    X = np.zeros((20, 1))
-    with pytest.raises(ValueError, match="one outcome class"):
-        stats.auc_gain(X, X, y)
+def test_auc_gain_does_not_depend_on_cores(quick, monkeypatch):
+    X0, X1, y = _ideation(signal=0.5, n=200)
+    monkeypatch.setattr(config, "BOOTSTRAP_RESAMPLES", 8)
+    one = stats.auc_gain(X0, X1, y)
+    monkeypatch.setattr(config, "JOBS", 2)
+    with parallel_backend("threading"):                         # threads see the patched settings
+        assert stats.auc_gain(X0, X1, y) == one

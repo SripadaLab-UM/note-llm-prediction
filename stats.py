@@ -9,6 +9,7 @@ from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import StratifiedGroupKFold, StratifiedKFold
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
+from sklearn.utils.parallel import Parallel, delayed
 
 import config
 
@@ -67,38 +68,41 @@ def _fit_predict(X_train, y_train, X_test, groups=None):
     return _logistic(cv).fit(X_train, y_train).predict_proba(X_test)[:, 1]
 
 
-def cv_auc(X, y, seed):
-    """AUC of out-of-fold predicted probabilities from one stratified split into config.CV_FOLDS folds."""
+def cv_auc(X, y, seed, groups=None):
+    """AUC of out-of-fold predicted probabilities from one stratified split into config.CV_FOLDS folds. `groups`
+    keeps the copies of one participant in a bootstrap resample in the same fold."""
     p = np.empty(len(y))
-    for train, test in StratifiedKFold(config.CV_FOLDS, shuffle=True, random_state=seed).split(X, y):
-        p[test] = _fit_predict(X[train], y[train], X[test])
+    if groups is None:
+        folds = StratifiedKFold(config.CV_FOLDS, shuffle=True, random_state=seed).split(X, y)
+    else:
+        folds = StratifiedGroupKFold(config.CV_FOLDS, shuffle=True, random_state=seed).split(X, y, groups)
+    for train, test in folds:
+        p[test] = _fit_predict(X[train], y[train], X[test], None if groups is None else groups[train])
     return float(roc_auc_score(y, p))
+
+
+def _resample_gain(X0, X1, y, b):
+    """Cross-validated AUC gain on bootstrap resample b of participants; both models use the same folds."""
+    drawn = np.random.default_rng([config.SEED, b]).integers(0, len(y), len(y))
+    seed = config.SEED + b
+    return cv_auc(X1[drawn], y[drawn], seed, drawn) - cv_auc(X0[drawn], y[drawn], seed, drawn)
 
 
 def auc_gain(X0, X1, y):
     """Cross-validated AUC without (X0) and with (X1) the LLM score, averaged over config.CV_REPEATS splits.
-    95% CI and two-sided p of the gain from out-of-bag bootstrap: both models are fitted on each resample of
-    participants and scored on the participants left out. p = 2 (resamples on the other side of 0 + 1) / (B + 1)."""
+    95% CI and two-sided p of the gain from bootstrapping the whole procedure: participants are resampled and the
+    cross-validated gain is computed on each resample. p = 2 (resamples on the other side of 0 + 1) / (B + 1).
+    Resamples run on config.JOBS cores; the result does not depend on it."""
     X0, X1, y = np.asarray(X0, float), np.asarray(X1, float), np.asarray(y, int)
     seeds = range(config.SEED, config.SEED + config.CV_REPEATS)
     without = float(np.mean([cv_auc(X0, y, s) for s in seeds]))
     with_llm = float(np.mean([cv_auc(X1, y, s) for s in seeds]))
-    rng = np.random.default_rng(config.SEED)
-    n = len(y)
-    gains = []
-    for _ in range(config.BOOTSTRAP_RESAMPLES):
-        drawn = rng.integers(0, n, n)
-        left_out = np.setdiff1d(np.arange(n), drawn)
-        if len(np.unique(y[left_out])) < 2:
-            raise ValueError("a bootstrap resample left out participants of only one outcome class")
-        auc0, auc1 = (roc_auc_score(y[left_out], _fit_predict(X[drawn], y[drawn], X[left_out], groups=drawn))
-                      for X in (X0, X1))
-        gains.append(auc1 - auc0)
-    gains = np.array(gains)
+    gains = np.array(Parallel(n_jobs=config.JOBS)(delayed(_resample_gain)(X0, X1, y, b)
+                                                  for b in range(config.BOOTSTRAP_RESAMPLES)))
     lo, hi = np.percentile(gains, [2.5, 97.5])
     p = min(1.0, 2 * (min(np.sum(gains <= 0), np.sum(gains >= 0)) + 1) / (len(gains) + 1))
     return dict(auc_without=without, auc_with=with_llm, gain=with_llm - without, lo=float(lo), hi=float(hi),
-                p=float(p), n=n, events=int(y.sum()))
+                p=float(p), n=len(y), events=int(y.sum()))
 
 
 def lrt(X0, X1, y):
