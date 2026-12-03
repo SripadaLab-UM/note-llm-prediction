@@ -63,6 +63,8 @@ def _broken(folder, tmp_path, table, change):
     ("surveys", lambda f: f.assign(measure="phq_total"), "values not allowed"),
     ("participants", lambda f: f.assign(person=""), "blank values in a required column"),
     ("llm_items", lambda f: f.assign(item="1.5"), "not of type int"),
+    ("llm_items", lambda f: f.assign(item=f["item"].where(f["questionnaire"] != "pansi_neg", "2")),
+     "not in schema.ITEMS"),
 ])
 def test_broken_folder_is_rejected(synthetic_folder, tmp_path, table, change, message):
     with pytest.raises(InputError, match=message):

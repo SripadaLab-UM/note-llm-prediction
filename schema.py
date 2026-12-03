@@ -53,6 +53,15 @@ VERSIONS = ["raw", "regex", "rules", "llm_rules", "llm_rules_deid", "no_assessme
 
 QUESTIONNAIRES = ["phq9", "gad7", "pcl5", "pansi_neg"]
 
+# Item numbers the models rated, as printed in each published questionnaire. PANSI negative ideation is items
+# 1, 3, 4, 5, 7, 9, 10 and 11 of the 14-item PANSI (Osman et al., 1998); the other six measure positive ideation.
+ITEMS = {
+    "phq9": list(range(1, 10)),
+    "gad7": list(range(1, 8)),
+    "pcl5": list(range(1, 21)),
+    "pansi_neg": [1, 3, 4, 5, 7, 9, 10, 11],
+}
+
 # Each table: what one row is, the columns that identify a row, and every column as (type, description).
 # Types: "str" text, "int" whole number, "float" number, "flag" 0 or 1. A trailing "?" means the value may be blank.
 TABLES = {
@@ -105,8 +114,7 @@ TABLES = {
             "version": ("str", "note version rated, one of VERSIONS"),
             "model": ("str", "language model name"),
             "questionnaire": ("str", "one of QUESTIONNAIRES"),
-            "item": ("int", "position of the item in the rated list, starting at 1 (PANSI negative: 1-8 for "
-                             "original items 1, 3, 4, 5, 7, 9, 10, 11)"),
+            "item": ("int", "item number as printed in the published questionnaire (one of ITEMS)"),
             "answer": ("str?", "answer option the model chose; blank if no valid answer after every attempt; "
                                "the first stored answer if the item was rated in more than one run"),
             "value": ("float?", "score of the chosen option; blank if no valid answer"),

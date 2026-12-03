@@ -130,7 +130,7 @@ def make(people: int, seed: int) -> dict[str, pd.DataFrame]:
                 for questionnaire, (n_items, lo, hi) in ITEMS.items():
                     if questionnaire == "pcl5" and not trauma[i]:
                         continue
-                    for item in range(1, n_items + 1):
+                    for item in schema.ITEMS[questionnaire]:
                         if rng.random() < 0.002:
                             answer, value = None, None    # no valid answer after every attempt
                         else:

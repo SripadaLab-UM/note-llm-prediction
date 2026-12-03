@@ -71,7 +71,7 @@ One row: participant, note version, model, questionnaire and item. Key: `person`
 | `version` | text | note version rated, one of VERSIONS |
 | `model` | text | language model name |
 | `questionnaire` | text | one of QUESTIONNAIRES |
-| `item` | whole number | position of the item in the rated list, starting at 1 (PANSI negative: 1-8 for original items 1, 3, 4, 5, 7, 9, 10, 11) |
+| `item` | whole number | item number as printed in the published questionnaire (one of ITEMS) |
 | `answer` | text, may be blank | answer option the model chose; blank if no valid answer after every attempt; the first stored answer if the item was rated in more than one run |
 | `value` | number, may be blank | score of the chosen option; blank if no valid answer |
 | `prompt_sha256` | text | SHA-256 of the exact prompt text sent, to check the prompt the code builds |
@@ -132,6 +132,17 @@ One row: identifier found in a note; a note with none has no rows. Key: `person`
 | `neo_total` | 0 to 56 |
 | `isel12_total` | 0 to 36 |
 | `rfq_total` | 0 to 52 |
+
+## Item numbers
+
+`item` in `llm_items.csv` is the number printed in the published questionnaire. PANSI negative ideation is items 1, 3, 4, 5, 7, 9, 10 and 11 of the 14-item PANSI (Osman et al., 1998); the other six items measure positive ideation and were not rated.
+
+| Questionnaire | Items rated |
+|---|---|
+| `phq9` | 1 to 9 |
+| `gad7` | 1 to 7 |
+| `pcl5` | 1 to 20 |
+| `pansi_neg` | 1, 3, 4, 5, 7, 9, 10, 11 |
 
 ## Note versions
 

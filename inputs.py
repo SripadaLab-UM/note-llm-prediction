@@ -90,6 +90,12 @@ def check_table(name: str, table: pd.DataFrame) -> tuple[pd.DataFrame, list[str]
             unknown = set(table[column].dropna()) - allowed
             if unknown:
                 problems.append(f"{name}.{column}: values not allowed {sorted(unknown)[:10]}")
+    if "item" in table and "questionnaire" in table:
+        valid = {(q, i) for q, items in schema.ITEMS.items() for i in items}
+        pairs = zip(table["questionnaire"], table["item"])
+        unknown = sum(1 for q, i in pairs if pd.notna(i) and (q, int(i)) not in valid)
+        if unknown:
+            problems.append(f"{name}.item: {unknown} item numbers not in schema.ITEMS for their questionnaire")
     duplicated = int(table.duplicated(spec["key"]).sum())
     if duplicated:
         problems.append(f"{name}: {duplicated} rows repeat the key {spec['key']}")
