@@ -1,8 +1,3 @@
-<!--
-This file is part of note-llm-prediction.
-Copyright © 2026 The Regents of the University of Michigan. See README for full license information.
--->
-
 # Input data
 
 The analysis reads one folder of CSV files: UTF-8, comma separated, one header row, blank cells for missing

@@ -1,8 +1,3 @@
-<!--
-This file is part of note-llm-prediction.
-Copyright © 2026 The Regents of the University of Michigan. See the License section for full license information.
--->
-
 # Note LLM prediction
 
 Code for "Large Language Model-Scored Clinical Notes to Predict Psychiatric Symptom Change" (manuscript in preparation).
