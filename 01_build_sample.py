@@ -23,12 +23,17 @@ LATER_WAVES = ["week6", "week18", "month12"]
 
 def index_visits(notes: pd.DataFrame, participants: pd.DataFrame) -> pd.DataFrame:
     """Notes of each participant's index visit: the completed visit on their index day, the smallest visit number
-    if there are several."""
+    if there are several (then the smaller code as text, so one visit is kept)."""
     index_day = notes["person"].map(participants.set_index("person")["index_day"])
     done = notes[(notes["status"].str.strip().str.lower() == "completed") & (notes["day"] == index_day)].copy()
-    done["number"] = pd.to_numeric(done["visit"])
-    first = done.groupby("person")["number"].transform("min")
-    return done[done["number"] == first].drop(columns="number")
+    done = done.assign(number=pd.to_numeric(done["visit"])).sort_values(["number", "visit"])
+    first = done.groupby("person")["visit"].transform("first")
+    return done[done["visit"] == first].drop(columns="number")
+
+
+def _first(values: pd.Series):
+    """Value in the first note, blank or not."""
+    return values.iloc[0]
 
 
 def join_notes(visit_notes: pd.DataFrame) -> pd.DataFrame:
@@ -36,14 +41,14 @@ def join_notes(visit_notes: pd.DataFrame) -> pd.DataFrame:
     note, ambient if any note was written with ambient documentation."""
     ordered = visit_notes.sort_values(["person", "note_order"])
     return ordered.groupby("person").agg(
-        visit=("visit", "first"),
-        note_day=("day", "first"),
+        visit=("visit", _first),
+        note_day=("day", _first),
         notes=("text", "size"),
         words=("text", lambda texts: sum(len(t.split()) for t in texts)),
         text=("text", SEPARATOR.join),
-        visit_type=("visit_type", "first"),
-        department=("department", "first"),
-        department_type=("department_type", "first"),
+        visit_type=("visit_type", _first),
+        department=("department", _first),
+        department_type=("department_type", _first),
         ambient=("ambient", "max"),
     ).reset_index()
 
@@ -53,7 +58,7 @@ def survey_scores(surveys: pd.DataFrame, note_day: pd.Series) -> pd.DataFrame:
     is dated on or after the note day; earlier or undated later waves are left blank."""
     scores = surveys.pivot(index="person", columns=["wave", "measure"], values="value")
     days = surveys.groupby(["person", "wave"])["day"].first().unstack()
-    days = days.reindex(columns=schema.WAVES)
+    days = days.reindex(columns=schema.WAVES).astype("Int64")
     note = note_day.reindex(days.index)
     for wave in LATER_WAVES:
         before = ~(days[wave] >= note).fillna(False).astype(bool)
@@ -69,6 +74,7 @@ def build(tables: dict[str, pd.DataFrame]) -> tuple[pd.DataFrame, pd.DataFrame, 
     participants, notes = tables["participants"], tables["notes"]
     index = join_notes(index_visits(notes, participants))
     sample = participants[["person"]].merge(index.drop(columns="text"), on="person", how="left")
+    sample[["notes", "words"]] = sample[["notes", "words"]].astype("Int64")
     scores = survey_scores(tables["surveys"], index.set_index("person")["note_day"])
     sample = sample.merge(scores, left_on="person", right_index=True, how="left")
     sample["eligible"] = (sample["words"] >= config.MIN_WORDS).fillna(False).astype(bool)
