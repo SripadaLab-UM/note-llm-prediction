@@ -31,6 +31,7 @@ folder it does not describe.
 """
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 import schema
@@ -52,18 +53,19 @@ class InputError(ValueError):
 
 
 def _convert(values: pd.Series, kind: str) -> tuple[pd.Series, int]:
-    """Convert one column to its schema type. Returns the column and the number of values that did not convert."""
+    """Convert one column to its schema type. Returns the column and the number of values that did not convert;
+    those become blank in the returned column."""
     base = kind.rstrip("?")
     if base == "str":
         return values.astype("string"), 0
     numbers = pd.to_numeric(values, errors="coerce")
-    bad = int((numbers.isna() & values.notna()).sum())
-    if base in ("int", "flag"):
-        not_whole = numbers.notna() & (numbers != numbers.round())
-        not_flag = numbers.notna() & ~numbers.isin([0, 1]) if base == "flag" else not_whole & False
-        bad += int((not_whole | not_flag).sum())
-        return numbers.mask(not_whole | not_flag).astype("Int64"), bad
-    return numbers.astype("float64"), bad
+    invalid = values.notna() & ~np.isfinite(numbers.fillna(np.inf))   # text, or infinite
+    if base == "int":
+        invalid |= numbers.notna() & (numbers != numbers.round())
+    if base == "flag":
+        invalid |= numbers.notna() & ~numbers.isin([0, 1])
+    numbers = numbers.mask(invalid)
+    return (numbers.astype("Int64") if base in ("int", "flag") else numbers.astype("float64")), int(invalid.sum())
 
 
 def check_table(name: str, table: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
@@ -80,11 +82,18 @@ def check_table(name: str, table: pd.DataFrame) -> tuple[pd.DataFrame, list[str]
         return table, problems
     table = table[list(spec["columns"])].copy()
     for column, (kind, _) in spec["columns"].items():
+        blank = int(table[column].isna().sum())
         table[column], bad = _convert(table[column], kind)
         if bad:
             problems.append(f"{name}.{column}: {bad} values are not of type {kind.rstrip('?')}")
-        if not kind.endswith("?") and table[column].isna().any():
-            problems.append(f"{name}.{column}: {int(table[column].isna().sum())} blank values in a required column")
+        if blank and not kind.endswith("?"):
+            problems.append(f"{name}.{column}: {blank} blank values in a required column")
+    for column in spec["key"]:
+        # Spaces around a code would make two spellings of one participant or visit.
+        text = table[column].dropna().astype(str)
+        padded = int((text != text.str.strip()).sum())
+        if padded:
+            problems.append(f"{name}.{column}: {padded} values start or end with a space")
     for (table_name, column), allowed in ALLOWED.items():
         if table_name == name:
             unknown = set(table[column].dropna()) - allowed
@@ -96,6 +105,10 @@ def check_table(name: str, table: pd.DataFrame) -> tuple[pd.DataFrame, list[str]
             outside = int(((values < low) | (values > high)).sum()) if low is not None else 0
             if outside:
                 problems.append(f"surveys.value: {outside} values of {measure} outside {low} to {high}")
+        # Every measure of one wave comes from one survey, so it has one completion day.
+        days = table.groupby(["person", "wave"])["day"].nunique(dropna=False)
+        if (days > 1).any():
+            problems.append(f"surveys.day: {int((days > 1).sum())} participant-waves have more than one day")
     if "item" in table and "questionnaire" in table:
         valid = {(q, i) for q, items in schema.ITEMS.items() for i in items}
         pairs = zip(table["questionnaire"], table["item"])
@@ -108,6 +121,26 @@ def check_table(name: str, table: pd.DataFrame) -> tuple[pd.DataFrame, list[str]
     return table, problems
 
 
+def _check_links(tables: dict[str, pd.DataFrame]) -> list[str]:
+    """Codes that point to a row in another table must find it: every participant is in participants.csv, and
+    every rated visit is in notes.csv. Checked only between tables that were read."""
+    problems = []
+    if "participants" in tables:
+        known = set(tables["participants"]["person"].dropna())
+        for name, table in tables.items():
+            unknown = set(table["person"].dropna()) - known
+            if name != "participants" and unknown:
+                problems.append(f"{name}.person: {len(unknown)} participants not in participants.csv")
+    if "notes" in tables:
+        visits = set(zip(tables["notes"]["person"], tables["notes"]["visit"]))
+        for name in ("llm_items", "llm_global", "mask_replies", "deid_spans"):
+            if name in tables:
+                rated = set(zip(tables[name]["person"], tables[name]["visit"]))
+                if rated - visits:
+                    problems.append(f"{name}.visit: {len(rated - visits)} participant visits not in notes.csv")
+    return problems
+
+
 def read_inputs(folder, names=None) -> dict[str, pd.DataFrame]:
     """Read the named tables (all by default) from `folder`, check them, and return them by name."""
     folder = Path(folder)
@@ -118,9 +151,10 @@ def read_inputs(folder, names=None) -> dict[str, pd.DataFrame]:
             problems.append(f"{name}: file {path.name} not found in {folder}")
             continue
         # Every column is read as text first so that the schema, not pandas, decides each type.
-        raw = pd.read_csv(path, dtype=str, keep_default_na=False, na_values=[""], encoding="utf-8")
+        raw = pd.read_csv(path, dtype=str, keep_default_na=False, na_values=[""], encoding="utf-8-sig")
         tables[name], found = check_table(name, raw)
         problems += found
+    problems += _check_links(tables)
     if problems:
         raise InputError("The input folder does not match schema.py:\n  " + "\n  ".join(problems))
     return tables

@@ -65,6 +65,11 @@ def _broken(folder, tmp_path, table, change):
      "values of phq9_total outside 0 to 27"),
     ("participants", lambda f: f.assign(person=""), "blank values in a required column"),
     ("llm_items", lambda f: f.assign(item="1.5"), "not of type int"),
+    ("participants", lambda f: f.assign(age="inf"), "not of type float"),
+    ("notes", lambda f: f.assign(person=" " + f["person"]), "start or end with a space"),
+    ("surveys", lambda f: f.assign(day=range(len(f))), "more than one day"),
+    ("llm_global", lambda f: f.assign(visit="V99999Z"), "not in notes.csv"),
+    ("deid_spans", lambda f: f.assign(person="S9999"), "not in participants.csv"),
     ("llm_items", lambda f: f.assign(item=f["item"].where(f["questionnaire"] != "pansi_neg", "2")),
      "not in schema.ITEMS"),
 ])
