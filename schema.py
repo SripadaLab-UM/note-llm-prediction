@@ -32,8 +32,8 @@ in every table. Dates are not stored: every `day` column counts whole days from 
 # Waves of the self-report surveys.
 WAVES = ["baseline", "week6", "week18", "month12"]
 
-# Survey measures: name -> (lowest valid value, highest valid value). inputs.py stops if any value is outside
-# its range, because that means a scoring or export error to fix at the source. None means no fixed range.
+# Survey measures: name -> (lowest valid value, highest valid value). Values outside the range are set to missing
+# when the input folder is built; inputs.py stops if any remain. None means no fixed range.
 MEASURES = {
     "phq9_total": (0, 27),        # PHQ-9 sum of 9 items scored 0-3
     "gad7_total": (0, 21),        # GAD-7 sum of 7 items scored 0-3
