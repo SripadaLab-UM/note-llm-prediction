@@ -56,7 +56,5 @@ BOOTSTRAP_RESAMPLES = 500        # out-of-bag bootstrap of participants for the 
 SEED = 0
 
 ### Reporting ###
-# Results leave the secure environment only in cells of at least this many participants (no cells of 1-10, the
-# usual suppression rule for health-record data); smaller categories are merged before reporting. No participant
-# is left out of any analysis by this rule.
+# Result cells describing fewer participants than this are not reported. No participant is left out of any analysis.
 SMALL_CELL = 11
