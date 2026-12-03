@@ -25,11 +25,15 @@ one file."""
 
 ### Sample ###
 MIN_WORDS = 50                   # index notes shorter than this (words split on white space) are left out
-BASELINE_WINDOW_DAYS = 30        # concurrent validity uses notes within this many days of the baseline survey
-SMALL_CELL = 11                  # result cells describing fewer participants than this are not reported
+# Concurrent validity uses notes within this many days of the baseline survey. Prediction and ideation use every
+# eligible note, and repeat each result within this window as a sensitivity analysis.
+BASELINE_WINDOW_DAYS = 30
+# Results leave the secure environment only in cells of at least this many participants (no cells of 1-10, the
+# usual suppression rule for health-record data); smaller categories are merged before reporting.
+SMALL_CELL = 11
 
 ### Language models ###
-RATER_MODELS = ["gpt-5.6-terra", "gpt-4.1", "gpt-6-sol", "gpt-6-luna", "gpt-4.1-mini"]
+RATER_MODELS = ["gpt-4.1-mini", "gpt-4.1", "gpt-5.6-terra", "gpt-6-luna", "gpt-6-sol"]  # oldest to newest
 GLOBAL_MODEL = "gpt-5.6-terra"   # the one model asked for an overall rating per questionnaire
 MASK_MODEL = "gpt-6.1-sol"       # lists questionnaire results and clinician conclusions to remove; not a rater
 PRIMARY_VERSION = "llm_rules_deid"
