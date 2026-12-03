@@ -42,10 +42,10 @@ MEASURES = {
     "pansi_neg_mean": (1, 5),     # PANSI negative ideation, mean of 8 items scored 1-5
     "pansi_pos_mean": (1, 5),     # PANSI positive ideation, mean of 6 items scored 1-5
     "pain_nrs": (0, 10),          # pain numeric rating scale
-    "assist_total": (None, None),  # ASSIST substance involvement score, as scored by the study team
+    "assist_total": (0, 36),      # ASSIST total, sum of 9 items scored 0-4
     "neo_total": (0, 56),         # NEO neuroticism composite, 14 items scored 0-4, as scored by the study team
     "isel12_total": (0, 36),      # ISEL-12 sum of 12 items scored 0-3
-    "rfq_total": (0, 52),         # RFQ total, as scored by the study team
+    "rfq_total": (None, None),    # RFQ total, as scored by the study team
 }
 
 # Note versions the language models rated, from least to most masked. "llm_rules_deid" is the primary version.

@@ -128,10 +128,10 @@ One row: identifier found in a note; a note with none has no rows. Key: `person`
 | `pansi_neg_mean` | 1 to 5 |
 | `pansi_pos_mean` | 1 to 5 |
 | `pain_nrs` | 0 to 10 |
-| `assist_total` | none fixed |
+| `assist_total` | 0 to 36 |
 | `neo_total` | 0 to 56 |
 | `isel12_total` | 0 to 36 |
-| `rfq_total` | 0 to 52 |
+| `rfq_total` | none fixed |
 
 ## Item numbers
 
