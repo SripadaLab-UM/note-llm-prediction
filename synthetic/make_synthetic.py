@@ -50,14 +50,14 @@ def make(people: int, seed: int) -> dict[str, pd.DataFrame]:
         "race": rng.choice(RACES, people, p=[0.65, 0.12, 0.1, 0.05, 0.08]),
         "hispanic": rng.choice(["yes", "no", None], people, p=[0.08, 0.9, 0.02]),
         "education": rng.choice(EDUCATION, people),
-        "withdrawn_day": np.where(rng.random(people) < 0.03, rng.integers(20, 300, people), None),
     })
 
     ### Notes: one index visit per person, sometimes split into two notes, and a later follow-up visit ###
-    notes = []
+    notes, index_day = [], []
     for i, p in enumerate(persons):
         department, department_type = DEPARTMENTS[rng.integers(len(DEPARTMENTS))]
         day = int(rng.integers(-40, 30))
+        index_day.append(day if rng.random() > 0.02 else None)     # a few have no index day
         phq = int(np.clip(round(10 + 5 * level[i] + rng.normal(0, 3)), 0, 27))
         text = f"{FILLER} PHQ-9 score today {phq}. Mood low most days." if rng.random() < 0.7 else FILLER
         if rng.random() < 0.05:
@@ -65,14 +65,19 @@ def make(people: int, seed: int) -> dict[str, pd.DataFrame]:
         parts = [text] if rng.random() < 0.8 else [text, "Addendum: safety plan reviewed with patient."]
         ambient = int(rng.random() < 0.12)
         for k, t in enumerate(parts, 1):
-            notes.append(dict(person=p, visit=f"V{i:05d}A", note_order=k, day=day, status="Completed",
+            notes.append(dict(person=p, visit=str(100000 + 3 * i), note_order=k, day=day, status="Completed",
                               visit_type="NEW PATIENT", department=department,
                               department_type=department_type, ambient=ambient, text=t))
-        notes.append(dict(person=p, visit=f"V{i:05d}B", note_order=1, day=day + int(rng.integers(20, 90)),
+        if rng.random() < 0.05:            # a second visit the same day, with a larger visit number
+            notes.append(dict(person=p, visit=str(100001 + 3 * i), note_order=1, day=day, status="Completed",
+                              visit_type="RETURN PATIENT", department=department, department_type=department_type,
+                              ambient=0, text="Same-day visit. " + FILLER))
+        notes.append(dict(person=p, visit=str(100002 + 3 * i), note_order=1, day=day + int(rng.integers(20, 90)),
                           status=rng.choice(["Completed", "Canceled"]), visit_type="RETURN PATIENT",
                           department=department, department_type=department_type, ambient=0,
                           text="Follow-up visit. " + FILLER))
     notes = pd.DataFrame(notes)
+    participants["index_day"] = pd.array(index_day, dtype="Int64")
 
     ### Surveys: scores follow each person's level, drifting a little between waves ###
     surveys = []
@@ -104,7 +109,7 @@ def make(people: int, seed: int) -> dict[str, pd.DataFrame]:
     ### Stored model outputs ###
     items, globals_, replies, spans = [], [], [], []
     for i, p in enumerate(persons):
-        visit = f"V{i:05d}A"               # the index visit written above
+        visit = str(100000 + 3 * i)        # the index visit written above
         for version_index, version in enumerate(schema.VERSIONS):
             # more masking leaves less in the note, so answers follow the person's level less closely
             signal = 1.0 - 0.08 * version_index

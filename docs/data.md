@@ -19,7 +19,7 @@ One row: participant. Key: `person`.
 | `race` | text, may be blank | race as answered on the baseline survey; several answers joined by '; ' |
 | `hispanic` | text, may be blank | 'yes' or 'no' as answered on the baseline survey |
 | `education` | text, may be blank | highest education as answered on the baseline survey |
-| `withdrawn_day` | whole number, may be blank | day the participant withdrew; blank if they did not |
+| `index_day` | whole number, may be blank | day of the first scheduled study appointment; its note is the index note |
 
 ## `notes.csv`
 
@@ -28,7 +28,7 @@ One row: clinical note; a visit can have several notes. Key: `person`, `visit`, 
 | Column | Type | Description |
 |---|---|---|
 | `person` | text | pseudonymous participant code |
-| `visit` | text | visit code from the health record, the same for every note of one visit |
+| `visit` | text | visit number from the health record, the same for every note of one visit |
 | `note_order` | whole number | order of the note within its visit, by service time, starting at 1 |
 | `day` | whole number | day of the visit |
 | `status` | text | appointment status in the health record, e.g. 'Completed' |
