@@ -119,8 +119,8 @@ One row: identifier found in a note; a note with none has no rows. Key: `person`
 | `gad7_total` | 0 to 21 |
 | `pcl5_total` | 0 to 80 |
 | `pcl5_asked` | 0 to 1 |
-| `pansi_neg_mean` | 1 to 5 |
-| `pansi_pos_mean` | 1 to 5 |
+| `pansi_neg_total` | 8 to 40 |
+| `pansi_pos_total` | 6 to 30 |
 | `pain_nrs` | 0 to 10 |
 | `assist_total` | 0 to 36 |
 | `neo_total` | 0 to 56 |

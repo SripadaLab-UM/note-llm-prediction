@@ -84,7 +84,7 @@ def make(people: int, seed: int) -> dict[str, pd.DataFrame]:
             values = {
                 "phq9_total": 10 + 5 * z, "gad7_total": 8 + 4.5 * z, "pain_nrs": 4 + 2 * z,
                 "pcl5_total": 30 + 15 * z if trauma[i] else None, "pcl5_asked": float(trauma[i]),
-                "pansi_neg_mean": 1.4 + 0.5 * z + rng.normal(0, 0.3), "pansi_pos_mean": 3.5 - 0.6 * z,
+                "pansi_neg_total": 8 * (1.4 + 0.5 * z + rng.normal(0, 0.3)), "pansi_pos_total": 6 * (3.5 - 0.6 * z),
                 "assist_total": max(0.0, 8 + 6 * rng.normal()), "neo_total": 30 + 8 * z,
                 "isel12_total": 24 - 5 * z, "rfq_total": 26 + 8 * rng.normal(),
             }

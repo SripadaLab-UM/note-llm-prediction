@@ -17,8 +17,8 @@ MEASURES = {
     "gad7_total": (0, 21),        # GAD-7 sum of 7 items scored 0-3
     "pcl5_total": (0, 80),        # PCL-5 sum of 20 items scored 0-4; asked only after the trauma question
     "pcl5_asked": (0, 1),         # 1 if the participant endorsed the trauma question and was asked the PCL-5
-    "pansi_neg_mean": (1, 5),     # PANSI negative ideation, mean of 8 items scored 1-5
-    "pansi_pos_mean": (1, 5),     # PANSI positive ideation, mean of 6 items scored 1-5
+    "pansi_neg_total": (8, 40),   # PANSI negative ideation, sum of 8 items scored 1-5
+    "pansi_pos_total": (6, 30),   # PANSI positive ideation, sum of 6 items scored 1-5
     "pain_nrs": (0, 10),          # pain numeric rating scale
     "assist_total": (0, 36),      # ASSIST total, sum of 9 items scored 0-4
     "neo_total": (0, 56),         # NEO neuroticism composite, 14 items scored 0-4

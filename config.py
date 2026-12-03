@@ -13,16 +13,16 @@ PRIMARY_VERSION = "llm_rules_deid"
 ANSWER_ATTEMPTS = 5              # tries per item to get a valid answer option
 
 ### Covariates (schema.MEASURES names and demographic codes built from participants.csv) ###
-OWN_BASELINE = {"phq9": "phq9_total", "gad7": "gad7_total", "pcl5": "pcl5_total", "pansi_neg": "pansi_neg_mean"}
+OWN_BASELINE = {"phq9": "phq9_total", "gad7": "gad7_total", "pcl5": "pcl5_total", "pansi_neg": "pansi_neg_total"}
 # PCL-5 is left out: only participants who endorsed the trauma question were asked it.
-SYMPTOMS = ["phq9_total", "gad7_total", "pansi_neg_mean", "pansi_pos_mean", "pain_nrs", "assist_total"]
+SYMPTOMS = ["phq9_total", "gad7_total", "pansi_neg_total", "pansi_pos_total", "pain_nrs", "assist_total"]
 TRAITS = ["neo_total", "isel12_total", "rfq_total"]
 DEMOGRAPHICS = ["age", "female", "gender_other", "race_asian", "race_black", "race_other", "hispanic",
                 "edu_less_hs", "edu_hs", "edu_some_college", "edu_trade", "edu_associate", "edu_master",
                 "edu_doctorate", "dept_uhs", "dept_other"]  # references: male, White, bachelor's, RUB clinics
 
 ### Suicidal ideation prediction ###
-IDEATION_THRESHOLD = 1           # any ideation = PANSI negative item mean above this
+IDEATION_THRESHOLD = 8           # any ideation = PANSI negative total above this (8 = 'none of the time' on every item)
 CV_FOLDS = 10                    # outer folds
 CV_REPEATS = 10                  # outer splits averaged
 INNER_FOLDS = 10                 # folds for choosing the L2 penalty
