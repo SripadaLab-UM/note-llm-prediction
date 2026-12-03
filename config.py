@@ -28,9 +28,6 @@ MIN_WORDS = 50                   # index notes shorter than this (words split on
 # Every analysis uses notes within this many days of the baseline survey, so "baseline" describes the same period
 # as the note. Prediction and ideation are repeated on every eligible note as a sensitivity analysis.
 BASELINE_WINDOW_DAYS = 30
-# Results leave the secure environment only in cells of at least this many participants (no cells of 1-10, the
-# usual suppression rule for health-record data); smaller categories are merged before reporting.
-SMALL_CELL = 11
 
 ### Language models ###
 RATER_MODELS = ["gpt-4.1-mini", "gpt-4.1", "gpt-5.6-terra", "gpt-6-luna", "gpt-6-sol"]  # oldest to newest
@@ -57,3 +54,9 @@ INNER_FOLDS = 10                 # folds used to choose the L2 penalty inside ea
 PENALTY_GRID = (-6, 4, 101)      # C values: 101 points evenly spaced in log10 from 1e-6 to 1e4
 BOOTSTRAP_RESAMPLES = 500        # out-of-bag bootstrap of participants for the AUC gain interval
 SEED = 0
+
+### Reporting ###
+# Results leave the secure environment only in cells of at least this many participants (no cells of 1-10, the
+# usual suppression rule for health-record data); smaller categories are merged before reporting. No participant
+# is left out of any analysis by this rule.
+SMALL_CELL = 11
