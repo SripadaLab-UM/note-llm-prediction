@@ -26,7 +26,7 @@ one file."""
 ### Sample ###
 MIN_WORDS = 50                   # index notes shorter than this (words split on white space) are left out
 # Every analysis uses notes within this many days of the baseline survey, so "baseline" describes the same period
-# as the note. Prediction and ideation are repeated on every eligible note as a sensitivity analysis.
+# as the note.
 BASELINE_WINDOW_DAYS = 30
 
 ### Language models ###
