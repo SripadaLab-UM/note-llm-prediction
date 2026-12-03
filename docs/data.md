@@ -112,7 +112,7 @@ One row: identifier found in a note; a note with none has no rows. Key: `person`
 
 ## Survey measures
 
-`surveys.csv` uses these names in `measure`. Values outside the valid range were set to missing when the folder was built; the loader stops if any remain.
+`surveys.csv` uses these names in `measure`.
 
 | Measure | Valid range |
 |---|---|
