@@ -26,8 +26,11 @@ GENDERS = ["Female", "Male", "Non-binary", "Prefer not to answer"]
 RACES = ["White", "Asian", "Black or African American", "White; Asian", "Other"]
 EDUCATION = ["High school graduate", "Some college", "Bachelor's degree", "Master's degree", "Doctorate"]
 DEPARTMENTS = [("RUB PSYCH ADULT", "RUB clinics"), ("UHS PSYCHIATRY", "UHS"), ("PRIMARY CARE BH", "Other")]
-FILLER = ("Patient presents for intake. Reports stress at work and trouble sleeping. Lives with partner. "
-          "No acute safety concerns voiced today. Plan to follow up in clinic and start therapy.")
+FILLER = ("Patient presents for intake. Reports stress at work and trouble sleeping for several months. "
+          "Lives with partner and works full time. Describes low energy, worry about finances and less interest "
+          "in hobbies. Appetite is unchanged. Denies alcohol or drug use. No prior psychiatric admissions. "
+          "No acute safety concerns voiced today. Plan to follow up in clinic, start therapy and review "
+          "medication options at the next visit.")
 
 
 def sha(*parts) -> str:
