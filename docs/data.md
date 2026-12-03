@@ -126,7 +126,7 @@ One row: identifier found in a note; a note with none has no rows. Key: `person`
 | `assist_total` | 0 to 36 |
 | `neo_total` | 0 to 56 |
 | `isel12_total` | 0 to 36 |
-| `rfq_total` | none fixed |
+| `rfq_total` | 0 to 52 |
 
 ## Item numbers
 

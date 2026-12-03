@@ -11,8 +11,7 @@ in every table. Dates are not stored: every `day` column counts whole days from 
 # Waves of the self-report surveys.
 WAVES = ["baseline", "week6", "week18", "month12"]
 
-# Survey measures: name -> (lowest valid value, highest valid value). Values outside the range are set to missing
-# when the input folder is built; inputs.py stops if any remain. None means no fixed range.
+# Survey measures: name -> (lowest valid value, highest valid value).
 MEASURES = {
     "phq9_total": (0, 27),        # PHQ-9 sum of 9 items scored 0-3
     "gad7_total": (0, 21),        # GAD-7 sum of 7 items scored 0-3
@@ -22,9 +21,9 @@ MEASURES = {
     "pansi_pos_mean": (1, 5),     # PANSI positive ideation, mean of 6 items scored 1-5
     "pain_nrs": (0, 10),          # pain numeric rating scale
     "assist_total": (0, 36),      # ASSIST total, sum of 9 items scored 0-4
-    "neo_total": (0, 56),         # NEO neuroticism composite, 14 items scored 0-4, as scored by the study team
+    "neo_total": (0, 56),         # NEO neuroticism composite, 14 items scored 0-4
     "isel12_total": (0, 36),      # ISEL-12 sum of 12 items scored 0-3
-    "rfq_total": (None, None),    # RFQ total, as scored by the study team
+    "rfq_total": (0, 52),         # RFQ total, 13 items scored 0-4
 }
 
 # Note versions the language models rated, from least to most masked. "llm_rules_deid" is the primary version.
