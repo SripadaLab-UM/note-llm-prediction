@@ -34,9 +34,8 @@ def fisher_ci(r, n, k):
 
 
 def partial_r(y, x, covariates=None):
-    """Partial correlation of x and y given the covariates: the correlation of their residuals after OLS on the
-    covariates (plain r if there are none). p from t = r sqrt(df / (1 - r^2)), df = n - 2 - k, where k is the
-    number of independent covariate columns. Blank if n <= k + 3, too few rows for the CI."""
+    """Partial r of x and y given the covariates (correlation of OLS residuals; plain r without covariates), with
+    p (df = n - 2 - k) and Fisher 95% CI; k = independent covariate columns. Blank if n <= k + 3."""
     n = len(y)
     Z = _design(covariates, n)
     k = _rank(Z)
