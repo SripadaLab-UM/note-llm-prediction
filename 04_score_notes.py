@@ -20,10 +20,6 @@ Writes to the output folder:
     llm_global_called.csv  the same for llm_global.csv
 """
 import argparse
-import threading
-import time
-from collections import Counter
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 import pandas as pd
@@ -96,27 +92,11 @@ def check(table: str, jobs: pd.DataFrame, stored: pd.DataFrame, models: list[str
 
 def call(table: str, missing: pd.DataFrame, notes: pd.Series, workers: int = 1, save: Path | None = None
          ) -> pd.DataFrame:
-    """New answers for the missing rows, in the input format, asking `workers` prompts at a time; each is appended
-    to save/llm_<table>_called.csv as it arrives, and progress is printed. A call that fails (no reply, not a reply
-    without a valid answer) is retried config.CALL_RETRIES times after a growing wait, then left out, so a later run
-    asks again."""
+    """New answers for the missing rows, in the input format, asked with llm.ask_each: saved to
+    save/llm_<table>_called.csv as they arrive; a call that fails is left out, so a later run asks again."""
     columns = list(schema.TABLES[f"llm_{table}"]["columns"])
-    path = None if save is None else save / f"llm_{table}_called.csv"
-    out, start, lock = [], time.time(), threading.Lock()
-    retried, failed = Counter(), Counter()
 
     def answer(row: dict) -> dict:
-        for attempt in range(config.CALL_RETRIES + 1):
-            try:
-                return answer_once(dict(row))
-            except Exception as error:
-                if attempt == config.CALL_RETRIES:
-                    raise
-                with lock:
-                    retried[type(error).__name__] += 1
-                time.sleep(config.RETRY_WAIT * 2 ** attempt)
-
-    def answer_once(row: dict) -> dict:
         prompt = prompt_of(row, notes[(row["person"], row["visit"], row["version"])])
         if table == "items":
             labels = prompts.options(row["questionnaire"])
@@ -131,34 +111,9 @@ def call(table: str, missing: pd.DataFrame, notes: pd.Series, workers: int = 1, 
             row["value"] = None if number is None else float(number)
         return row | {"prompt_sha256": llm.sha256(prompt)}
 
-    def report(final: bool = False) -> None:
-        done, minutes = len(out) + sum(failed.values()), (time.time() - start) / 60
-        left = (len(missing) - done) * minutes / done if done else float("nan")
-        blank = sum(r["value"] is None for r in out)
-        print(f"{table}: {done}/{len(missing)} asked, {blank} without a valid answer, {sum(failed.values())} failed "
-              f"calls, {sum(retried.values())} retries, {minutes:.1f} min"
-              + ("" if final else f", about {left:.0f} min left"), flush=True)
-        if final and (retried or failed):
-            print(f"{table}: retried {dict(retried)}, failed {dict(failed)}", flush=True)
-
-    if path is not None and not path.exists():
-        pd.DataFrame(columns=columns).to_csv(path, index=False)
-    with ThreadPoolExecutor(workers) as pool:
-        futures = [pool.submit(answer, row) for row in missing.to_dict("records")]
-        for k, future in enumerate(as_completed(futures), 1):
-            try:
-                row = future.result()
-            except Exception as error:
-                failed[type(error).__name__] += 1
-            else:
-                out.append(row)
-                if path is not None:
-                    with lock:
-                        pd.DataFrame([row], columns=columns).to_csv(path, mode="a", header=False, index=False)
-            if k % 100 == 0:
-                report()
-    if len(missing):
-        report(final=True)
+    out = llm.ask_each(missing.to_dict("records"), answer, table, columns, workers,
+                       None if save is None else save / f"llm_{table}_called.csv",
+                       blank=lambda row: row["value"] is None)
     return pd.DataFrame(out, columns=columns)
 
 

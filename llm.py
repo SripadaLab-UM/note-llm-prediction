@@ -3,6 +3,16 @@
 package's own settings (OPENAI_BASE_URL, OPENAI_API_KEY)."""
 import hashlib
 import re
+import sys
+import threading
+import time
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+
+import pandas as pd
+
+import config
 
 _client = None
 _refused: dict[str, set[str]] = {}  # settings a model rejected, left out of its later calls
@@ -29,10 +39,30 @@ def chat(model: str, messages: list[dict], effort: str, response_format: dict | 
             reply = _client.chat.completions.create(model=model, messages=messages, **kwargs)
             return reply.choices[0].message.content or ""
         except BadRequestError as error:
-            bad = [k for k in settings if k in str(error).lower() and k not in _refused.get(model, set())]
+            bad = [k for k in unsupported(error, list(settings)) if k not in _refused.get(model, set())]
             if not bad:
                 raise
+            print(f"{model}: left out {', '.join(bad)} (not supported)", file=sys.stderr, flush=True)
             _refused.setdefault(model, set()).update(bad)
+
+
+def unsupported(error: Exception, names: list[str]) -> list[str]:
+    """The settings an error says the model does not support: its `param`, or a name after "Unrecognized request
+    argument supplied", "Unsupported parameter" or "Unsupported value"."""
+    text = str(error)
+    said = re.compile(r"(?:unrecognized request argument supplied|unsupported (?:parameter|value))\W+([a-z_]+)",
+                      re.IGNORECASE)
+    named = {m.group(1).lower() for m in said.finditer(text)}
+    if getattr(error, "param", None) in names and said.search(text):
+        named.add(error.param)
+    return [k for k in names if k in named]
+
+
+def retryable(error: Exception) -> bool:
+    """Whether a failed call may succeed later: a rate limit, timeout, lost connection or server error."""
+    import openai
+    return isinstance(error, (ConnectionError, TimeoutError, openai.RateLimitError, openai.APIConnectionError,
+                              openai.InternalServerError))
 
 
 def lab_messages(prompt: str) -> list[dict]:
@@ -69,3 +99,53 @@ def ask(model: str, prompt: str, parse, attempts: int, effort: str):
         if answer is not None:
             return answer
     return None
+
+
+def ask_each(jobs: list[dict], answer, name: str, columns: list[str], workers: int = 1, save: Path | None = None,
+             blank=lambda row: False) -> list[dict]:
+    """answer(job) for each job, `workers` at a time. A call that fails with an error that may pass is tried again
+    config.CALL_RETRIES times after a wait that doubles from config.RETRY_WAIT seconds; one that still fails, or
+    fails otherwise, is left out, so a later run asks again. Each result is appended to `save` (a CSV with `columns`)
+    as it arrives; progress is printed every 100 jobs, then the errors by type."""
+    out, start, lock = [], time.time(), threading.Lock()
+    retried, failed = Counter(), Counter()
+
+    def one(job: dict) -> dict:
+        for attempt in range(config.CALL_RETRIES + 1):
+            try:
+                return answer(dict(job))
+            except Exception as error:
+                if attempt == config.CALL_RETRIES or not retryable(error):
+                    raise
+                with lock:
+                    retried[type(error).__name__] += 1
+                time.sleep(config.RETRY_WAIT * 2 ** attempt)
+
+    def report(final: bool = False) -> None:
+        done, minutes = len(out) + sum(failed.values()), (time.time() - start) / 60
+        left = (len(jobs) - done) * minutes / done if done else float("nan")
+        print(f"{name}: {done}/{len(jobs)} asked, {sum(blank(r) for r in out)} without a valid answer, "
+              f"{sum(failed.values())} failed calls, {sum(retried.values())} retries, {minutes:.1f} min"
+              + ("" if final else f", about {left:.0f} min left"), flush=True)
+        if final and (retried or failed):
+            print(f"{name}: retried {dict(retried)}, failed {dict(failed)}", flush=True)
+
+    if save is not None and not save.exists():
+        pd.DataFrame(columns=columns).to_csv(save, index=False)
+    with ThreadPoolExecutor(workers) as pool:
+        futures = [pool.submit(one, job) for job in jobs]
+        for k, future in enumerate(as_completed(futures), 1):
+            try:
+                row = future.result()
+            except Exception as error:
+                failed[type(error).__name__] += 1
+            else:
+                out.append(row)
+                if save is not None:
+                    with lock:
+                        pd.DataFrame([row], columns=columns).to_csv(save, mode="a", header=False, index=False)
+            if k % 100 == 0:
+                report()
+    if jobs:
+        report(final=True)
+    return out

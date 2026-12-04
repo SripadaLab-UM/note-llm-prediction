@@ -131,6 +131,38 @@ def test_step04_retries_a_call_that_fails(rated_and_stored, monkeypatch):
     assert len(called["items"]) == 1 and counts["called"].sum() == 1
 
 
+def test_step04_does_not_retry_an_error_that_cannot_pass(rated_and_stored, monkeypatch):
+    rated, stored, asked = rated_and_stored
+    rows = stored["items"]
+    gone = rows[rows["person"].isin(rated["person"])].index[:2]
+    tries = []
+
+    def broken(*args, **kwargs):
+        tries.append(1)
+        raise PermissionError("wrong key")
+    monkeypatch.setattr(config, "RETRY_WAIT", 60)
+    monkeypatch.setattr(llm, "chat", broken)
+    _, called = step04.build(rated, {**stored, "items": rows.drop(gone)}, asked, call_model=True)
+    assert called["items"].empty and len(tries) == 2
+
+
+class Refusal(Exception):
+    def __init__(self, text, param=None):
+        super().__init__(text)
+        self.param = param
+
+
+def test_unsupported_settings_only_when_the_error_says_so():
+    names = ["temperature", "seed", "reasoning_effort"]
+    assert llm.unsupported(Refusal("Error code: 400 - Unrecognized request argument supplied: reasoning_effort"),
+                           names) == ["reasoning_effort"]
+    assert llm.unsupported(Refusal("Error code: 400 - Unsupported value: 'temperature' does not support 0 with this "
+                                   "model. Only the default (1) value is supported.", "temperature"),
+                           names) == ["temperature"]
+    assert llm.unsupported(Refusal("Error code: 400 - max_tokens is too large; received temperature=0, seed=0, "
+                                   "reasoning_effort=medium", "max_tokens"), names) == []
+
+
 def test_step04_saves_answers_as_they_come_and_resumes(rated_and_stored, synthetic_folder, tmp_path, monkeypatch):
     import shutil
     import sys

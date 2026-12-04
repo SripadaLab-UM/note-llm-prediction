@@ -116,3 +116,29 @@ def test_step03_removes_identifiers_from_two_versions(notes_and_replies):
     others = wide.index.difference(with_spans)
     assert (wide.loc[others, "llm_rules_deid"] == wide.loc[others, "llm_rules"]).all()
     assert set(counts["n"]) == {len(index_notes)}
+
+
+def test_step02_stops_on_a_failed_call_after_saving_the_others_and_resumes(notes_and_replies, tmp_path, monkeypatch):
+    index_notes, stored, _ = notes_and_replies
+    two = list(index_notes["person"].iloc[:2])
+    without = stored[~stored["person"].isin(two)]
+    save = tmp_path / "mask_replies_called.csv"
+    asked = []
+
+    def first_only(model, messages, effort, fmt=None):
+        asked.append(messages[0]["content"])
+        if len(asked) > 1:
+            raise ConnectionError("lost")
+        return reply()
+    monkeypatch.setattr(config, "RETRY_WAIT", 0)
+    monkeypatch.setattr(llm, "chat", first_only)
+    with pytest.raises(InputError, match="1 'scores' calls failed"):
+        step02.build(index_notes, without, call=True, save=save)
+    saved = pd.read_csv(save, dtype=str, keep_default_na=False, na_values=[""])
+    assert len(saved) == 1 and len(asked) == 1 + 1 + config.CALL_RETRIES
+    asked.clear()
+    monkeypatch.setattr(llm, "chat", lambda model, messages, effort, fmt=None: asked.append(1) or reply())
+    versions, _, _ = step02.build(index_notes, pd.concat([without, saved], ignore_index=True), call=True,
+                                       save=save)
+    assert len(asked) == 1 + 2 and len(versions) == 5 * len(index_notes)
+    assert len(pd.read_csv(save)) == 1 + 3
