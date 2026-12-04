@@ -66,7 +66,7 @@ def test_rows_and_timing():
     timing = times[times["sample"] == "analysis"].set_index("interval")
     assert (timing.loc["baseline to note", ["median", "q1", "q3"]] == [0.0, -10.0, 3.0]).all()
     assert timing.loc["note to week 6", "median"] == 35.0
-    assert timing.loc["baseline on or before the note", "n"] == 2
+    assert timing.loc["baseline before the note", "n"] == 1                   # C, on the note's day, does not count
     assert timing.loc["baseline, note, week 6, week 18 in order", "n"] == 1
 
 

@@ -91,9 +91,9 @@ def timing(people: pd.DataFrame) -> pd.DataFrame:
         days = days.dropna()
         rows.append(dict(interval=interval, n=len(days), median=round(days.median(), 1),
                          q1=round(days.quantile(0.25), 1), q3=round(days.quantile(0.75), 1)))
-    before = people["day_baseline"] <= people["note_day"]
+    before = people["day_baseline"] < people["note_day"]
     in_order = before & (people["day_week6"] < people["day_week18"])      # later waves are on or after the note
-    rows.append(dict(interval="baseline on or before the note", n=int(before.sum())))
+    rows.append(dict(interval="baseline before the note", n=int(before.sum())))
     rows.append(dict(interval="baseline, note, week 6, week 18 in order", n=int(in_order.fillna(False).sum())))
     return pd.DataFrame(rows)
 
