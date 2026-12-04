@@ -16,6 +16,7 @@ No data are included. The code reads a folder of CSV files described in [docs/da
 | [01_build_sample.py](01_build_sample.py) | index notes, inclusion rules, survey scores |
 | [05_table1.py](05_table1.py) | participant characteristics and timing |
 | [06_concurrent_validity.py](06_concurrent_validity.py) | language-model scores against the baseline self-report |
+| [07_prediction.py](07_prediction.py) | language-model scores and later self-report, beyond baseline |
 | [synthetic/make_synthetic.py](synthetic/make_synthetic.py) | made-up input folder |
 | [tests/](tests) | tests |
 
@@ -35,6 +36,7 @@ python synthetic/make_synthetic.py
 python 01_build_sample.py synthetic/data outputs
 python 05_table1.py synthetic/data outputs outputs
 python 06_concurrent_validity.py synthetic/data outputs outputs
+python 07_prediction.py synthetic/data outputs outputs
 ```
 
 ```bash

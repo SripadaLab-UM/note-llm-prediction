@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Step 07 on small hand-made tables, and end to end on the synthetic folder."""
+
+import importlib
+
+import numpy as np
+import pandas as pd
+import statsmodels.api as sm
+
+import config
+
+step = importlib.import_module("07_prediction")
+first = importlib.import_module("01_build_sample")
+
+
+def test_covariate_sets_start_with_the_own_baseline_and_name_each_column_once():
+    assert step.covariates("phq9", "own baseline") == ["phq9_total_baseline"]
+    symptoms = step.covariates("phq9", "+ symptoms")
+    assert symptoms[0] == "phq9_total_baseline" and len(symptoms) == len(set(symptoms)) == len(config.SYMPTOMS)
+    pcl5 = step.covariates("pcl5", "+ demographics")
+    assert pcl5[0] == "pcl5_total_baseline" and pcl5[-len(config.DEMOGRAPHICS):] == config.DEMOGRAPHICS
+    assert len(pcl5) == 1 + len(config.SYMPTOMS) + len(config.TRAITS) + len(config.DEMOGRAPHICS)
+
+
+def test_partial_r_equals_the_t_of_the_score_in_ols():
+    rng = np.random.default_rng(0)
+    frame = pd.DataFrame(rng.normal(size=(80, 3)), columns=["a", "b", "score"])
+    frame["outcome"] = frame["a"] + 0.4 * frame["score"] + rng.normal(size=80)
+    result = step.fit(frame, ["a", "b"])
+    model = sm.OLS(frame["outcome"], sm.add_constant(frame[["score", "a", "b"]])).fit()
+    t = model.tvalues["score"]
+    assert np.isclose(result["r"], np.sign(t) * np.sqrt(t ** 2 / (t ** 2 + model.df_resid)))
+    assert np.isclose(result["p"], model.pvalues["score"])
+    assert result["delta_r2"] > 0 and np.isnan(step.fit(frame.head(5), ["a", "b"])["r"])
+
+
+def test_runs_on_the_synthetic_folder(synthetic_folder, tmp_path, monkeypatch):
+    monkeypatch.setattr("sys.argv", ["01_build_sample.py", str(synthetic_folder), str(tmp_path / "01")])
+    first.main()
+    monkeypatch.setattr("sys.argv", ["07_prediction.py", str(synthetic_folder), str(tmp_path / "01"),
+                                     str(tmp_path / "07")])
+    step.main()
+    table = pd.read_csv(tmp_path / "07" / "prediction.csv")
+    assert set(table["wave"]) == set(config.OUTCOME_WAVES)
+    n = table.groupby(["sample", "questionnaire", "wave"])["n"].nunique()
+    assert (n == 1).all()                                                   # one set of rows for every step
+    size = table.groupby("sample")["n"].max()
+    assert size["baseline on or before the note"] <= size["analysis"]
+
+
+def test_an_outcome_nobody_answered_gets_n_0(synthetic_folder, tmp_path, monkeypatch):
+    monkeypatch.setattr("sys.argv", ["01_build_sample.py", str(synthetic_folder), str(tmp_path / "01")])
+    first.main()
+    sample = pd.read_csv(tmp_path / "01" / "sample.csv", dtype={"person": str, "visit": str},
+                         keep_default_na=False, na_values=[""])
+    tables = step.read_inputs(synthetic_folder, ["participants", "llm_items", "llm_global"])
+    table = step.build(sample.drop(columns="gad7_total_week18"), tables)
+    assert (table.loc[(table["questionnaire"] == "gad7") & (table["wave"] == "week18"), "n"] == 0).all()
+    table = step.build(sample.drop(columns="pcl5_total_baseline"), tables)         # a covariate nobody answered
+    assert (table.loc[table["questionnaire"] == "pcl5", "n"] == 0).all()
+    assert (table.loc[table["questionnaire"] == "phq9", "n"] > 0).all()
+
+
+def test_the_subgroup_is_baseline_on_or_before_the_note(synthetic_folder, tmp_path, monkeypatch):
+    monkeypatch.setattr("sys.argv", ["01_build_sample.py", str(synthetic_folder), str(tmp_path / "01")])
+    first.main()
+    sample = pd.read_csv(tmp_path / "01" / "sample.csv", dtype={"person": str, "visit": str},
+                         keep_default_na=False, na_values=[""])
+    tables = step.read_inputs(synthetic_folder, ["participants", "llm_items", "llm_global"])
+    analysis = sample[sample["analysis"]].copy()
+    analysis["note_day"] = analysis["day_baseline"] + [-1 if i % 3 else 1 for i in range(len(analysis))]   # a third first
+    table = step.build(analysis, tables)
+    cell = lambda name: table[(table["sample"] == name) & (table["questionnaire"] == "phq9")
+                              & (table["wave"] == "week6") & (table["covariates"] == "own baseline")]["n"].item()
+    # the same cell on hand-picked people: complete on the score, the outcome and every covariate of the last step
+    people = analysis.merge(tables["participants"], on="person").set_index("person")
+    codes = step.demographic_codes(people)
+    scores = step.llm_scores(tables["llm_items"], tables["llm_global"])
+    scores = scores[(scores["version"] == config.PRIMARY_VERSION) & (scores["questionnaire"] == "phq9")]
+    score = scores.merge(people[["visit"]].reset_index(), on=["person", "visit"]).set_index("person")["item_sum"]
+    columns = people.drop(columns=codes.columns, errors="ignore").join(codes)
+    complete = columns[step.covariates("phq9", "+ demographics") + ["phq9_total_week6"]].notna().all(axis=1)
+    complete &= score.reindex(people.index).notna()
+    first_baseline = people["day_baseline"] <= people["note_day"]
+    assert cell("analysis") == int(complete.sum())
+    assert cell("baseline on or before the note") == int((complete & first_baseline).sum())
+    assert 0 < cell("baseline on or before the note") < cell("analysis")

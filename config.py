@@ -23,6 +23,9 @@ DEMOGRAPHICS = ["age", "female", "gender_other", "race_asian", "race_black", "ra
                 "edu_less_hs", "edu_hs", "edu_some_college", "edu_trade", "edu_associate", "edu_master",
                 "edu_doctorate", "dept_uhs", "dept_other"]  # references: male, White, bachelor's, RUB clinics
 
+### Prediction ###
+OUTCOME_WAVES = ["week6", "week18"]  # later surveys predicted from the note
+
 ### Suicidal ideation ###
 IDEATION_THRESHOLD = 8           # any ideation = PANSI negative total above this (8 = 'none of the time' on every item)
 
