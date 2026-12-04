@@ -5,15 +5,19 @@
 
 Analysis sample. For each note version and questionnaire, the five-model item sum (and, at config.PRIMARY_VERSION,
 the global rating) against the same questionnaire's baseline score: Pearson r on complete pairs, and the partial r
-controlling config.DEMOGRAPHICS on rows complete for every covariate. 95% CIs by Fisher z.
+controlling config.DEMOGRAPHICS on rows complete for every covariate. 95% CIs by Fisher z. For Figure 2, deciles
+of the baseline score at config.PRIMARY_VERSION (ties split in sample order): mean baseline score, and mean item sum
+with 95% CI (mean +/- 1.96 SE).
 
 Writes to the output folder:
-    concurrent.csv  version, questionnaire, score, n, r, lo, hi, p, n_adjusted, r_adjusted, lo_adjusted,
-                    hi_adjusted, p_adjusted
+    concurrent.csv       version, questionnaire, score, n, r, lo, hi, p, n_adjusted, r_adjusted, lo_adjusted,
+                         hi_adjusted, p_adjusted
+    concurrent_bins.csv  questionnaire, decile, n, self_report, llm, llm_lo, llm_hi
 """
 import argparse
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 import config
@@ -23,6 +27,7 @@ from inputs import read_inputs
 from scores import demographic_codes, llm_scores
 
 SCORES = {"item_sum": "item sum", "global": "global rating"}
+DECILES = 10
 
 
 def column(people: pd.DataFrame, name: str) -> pd.Series:
@@ -38,13 +43,18 @@ def correlation(score: pd.Series, own: pd.Series, covariates: pd.DataFrame | Non
     return {name: result[name] for name in ("n", "r", "lo", "hi", "p")}
 
 
-def build(sample: pd.DataFrame, tables: dict[str, pd.DataFrame]) -> pd.DataFrame:
-    """One row per note version, questionnaire and score."""
+def prepare(sample: pd.DataFrame, tables: dict[str, pd.DataFrame]) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The analysis sample with participant details, and its index-note language-model scores."""
     people = sample[sample["analysis"]].merge(tables["participants"], on="person", how="left", validate="one_to_one")
     people = people.set_index("person")
-    covariates = demographic_codes(people)
     llm = llm_scores(tables["llm_items"], tables["llm_global"])
-    llm = llm.merge(people[["visit"]].reset_index(), on=["person", "visit"])    # the index note only
+    return people, llm.merge(people[["visit"]].reset_index(), on=["person", "visit"])    # the index note only
+
+
+def build(sample: pd.DataFrame, tables: dict[str, pd.DataFrame]) -> pd.DataFrame:
+    """One row per note version, questionnaire and score."""
+    people, llm = prepare(sample, tables)
+    covariates = demographic_codes(people)
     rows = []
     for version in schema.VERSIONS:
         for questionnaire in schema.QUESTIONNAIRES:
@@ -61,6 +71,26 @@ def build(sample: pd.DataFrame, tables: dict[str, pd.DataFrame]) -> pd.DataFrame
     return pd.DataFrame(rows)
 
 
+def bins(sample: pd.DataFrame, tables: dict[str, pd.DataFrame]) -> pd.DataFrame:
+    """Decile rows per questionnaire at config.PRIMARY_VERSION."""
+    people, llm = prepare(sample, tables)
+    llm = llm[llm["version"] == config.PRIMARY_VERSION]
+    rows = []
+    for questionnaire in schema.QUESTIONNAIRES:
+        score = llm[llm["questionnaire"] == questionnaire].set_index("person")["item_sum"].reindex(people.index)
+        pairs = pd.DataFrame({"own": column(people, f"{config.OWN_BASELINE[questionnaire]}_baseline"),
+                              "llm": score}).dropna()
+        if len(pairs) < DECILES:
+            continue
+        pairs["decile"] = pd.qcut(pairs["own"].rank(method="first"), DECILES, labels=False) + 1
+        for decile, group in pairs.groupby("decile"):
+            half = 1.96 * group["llm"].std() / np.sqrt(len(group))
+            rows.append(dict(questionnaire=questionnaire, decile=int(decile), n=len(group),
+                             self_report=group["own"].mean(), llm=group["llm"].mean(),
+                             llm_lo=group["llm"].mean() - half, llm_hi=group["llm"].mean() + half))
+    return pd.DataFrame(rows, columns=["questionnaire", "decile", "n", "self_report", "llm", "llm_lo", "llm_hi"])
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("inputs", type=Path)
@@ -73,6 +103,7 @@ def main() -> None:
     result = build(sample, tables)
     a.outputs.mkdir(parents=True, exist_ok=True)
     result.to_csv(a.outputs / "concurrent.csv", index=False)
+    bins(sample, tables).to_csv(a.outputs / "concurrent_bins.csv", index=False)
     print(result.round(3).to_string(index=False))
 
 
