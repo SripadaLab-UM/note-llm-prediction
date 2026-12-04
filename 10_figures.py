@@ -237,6 +237,8 @@ def figure3(concurrent: pd.DataFrame, results: Path) -> None:
 def figure4(ideation: pd.DataFrame, results: Path) -> None:
     groups = {"all": "All participants", "no ideation at baseline": "No ideation at baseline"}
     data = ideation.copy()
+    data = data.sort_values(["group", "wave"], key=lambda c: c.map({**{g: i for i, g in enumerate(groups)},
+                                                                      **{w: i for i, w in enumerate(WAVES)}}))
     data["label"] = (data["group"].map(groups) + ", " + data["wave"].map(WAVES).str.lower() + "\n("
                      + data["events"].map("{:.0f}".format) + " events of " + data["n"].map("{:.0f}".format) + ")")
     data = data.iloc[::-1].reset_index(drop=True)
@@ -258,6 +260,7 @@ def figure4(ideation: pd.DataFrame, results: Path) -> None:
                 ax.annotate(text, (value, i), xytext=(7 if right else -7, 0), textcoords="offset points",
                             ha="left" if right else "right", va="center", color=color)
     ax.set_yticks(y, data["label"])
+    ax.set_ylim(-0.6, len(data) - 0.4)
     ax.tick_params(axis="y", length=0, labelcolor=TEXT)
     ax.spines["left"].set_visible(False)
     values = data[["auc_without", "auc_with"]].stack()
