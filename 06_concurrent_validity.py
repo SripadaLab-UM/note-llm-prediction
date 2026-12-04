@@ -3,12 +3,8 @@
 
     python 06_concurrent_validity.py <input folder> <step 01 output folder> <output folder>
 
-Analysis sample. For each note version and questionnaire, the five-model item sum (and, at config.PRIMARY_VERSION,
-the global rating) against the same questionnaire's baseline score: Pearson r on complete pairs, and the partial r
-controlling config.DEMOGRAPHICS on rows complete for every covariate. 95% CIs by Fisher z. For Figure 2, up to ten
-quantile bins of the baseline score at config.PRIMARY_VERSION (tied scores share a bin): mean baseline score, mean
-item sum with 95% CI (mean +/- 1.96 SE), and the least-squares line of the item sum on the baseline score with what
-its 95% confidence band needs (mean and sum of squares of the baseline score, residual SD).
+LLM score vs. baseline self-report, per note version: r and partial r given demographics. Figure 2: decile bins
+and the OLS line with its 95% band.
 
 Writes to the output folder:
     concurrent.csv       version, questionnaire, score, n, r, lo, hi, p, n_adjusted, r_adjusted, lo_adjusted,

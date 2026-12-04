@@ -3,11 +3,8 @@
 
     python 07_prediction.py <input folder> <step 01 output folder> <output folder>
 
-Analysis sample, and its subgroup whose baseline survey came on a day before the note. For each questionnaire and
-config.OUTCOME_WAVES, the five-model item sum at config.PRIMARY_VERSION against the later self-report, controlling
-four nested covariate sets: the questionnaire's own baseline; + config.SYMPTOMS; + config.TRAITS;
-+ config.DEMOGRAPHICS. All four on one set of rows, complete for every column of the last. Partial r with p and
-95% CI by Fisher z; R^2 of the covariates without and with the score.
+Partial r of the LLM score with later self-report, given four nested covariate sets (own baseline, + symptoms,
++ traits, + demographics). Also in the subgroup whose baseline survey came before the note.
 
 Writes to the output folder:
     prediction.csv  sample, questionnaire, wave, covariates, n, r, lo, hi, p, r2_without, r2_with, delta_r2
