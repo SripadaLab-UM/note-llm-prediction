@@ -71,7 +71,7 @@ def test_lrt_matches_log_likelihoods(data):
     y, x, covariates = data
     event = (y > np.median(y)).astype(int)
     absent = np.zeros((len(y), 1))                       # a category no one in these rows has
-    X0 = np.column_stack([covariates, absent])
+    X0 = np.column_stack([covariates, absent, covariates[:, :1]])     # and a column repeated
     X1 = np.column_stack([X0, x])
     result = stats.lrt(X0, X1, event)
 
@@ -119,3 +119,12 @@ def test_auc_gain_is_reproducible_on_any_number_of_cores(quick, monkeypatch):
     monkeypatch.setattr(config, "JOBS", 2)
     with parallel_backend("threading"):                         # threads see the patched settings
         assert stats.auc_gain(X0, X1, y) == one
+
+
+def test_fixed_and_no_penalty(quick):
+    X0, X1, y = _ideation(signal=1.0, n=300)
+    for penalty in (1.0, None):
+        result = stats.auc_gain(X0, X1, y, penalty)
+        assert result["gain"] > 0.05 and result["lo"] > 0
+    low, high, count = config.PENALTY_GRID
+    assert 10.0 ** low <= stats.chosen_c(X1, y) <= 10.0 ** high
