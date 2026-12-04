@@ -89,10 +89,10 @@ def square(ax, top: float) -> None:
     ax.yaxis.set_major_locator(locator)
 
 
-def fit_line(ax, rows: pd.DataFrame) -> None:
-    """The least-squares line across the binned self-report range, with the 95% confidence band of the mean."""
+def fit_line(ax, rows: pd.DataFrame, span: tuple[float, float] | None = None) -> None:
+    """The least-squares line with the 95% confidence band of the mean, across `span` (default: the bin means)."""
     fit, n = rows.iloc[0], rows["n"].sum()
-    x = np.linspace(rows["self_report"].min(), rows["self_report"].max(), 50)
+    x = np.linspace(*(span or (rows["self_report"].min(), rows["self_report"].max())), 50)
     y = fit["fit_intercept"] + fit["fit_slope"] * x
     half = (stats.t.ppf(0.975, n - 2) * fit["fit_residual_sd"]
             * np.sqrt(1 / n + (x - fit["fit_x_mean"]) ** 2 / fit["fit_x_ss"]))
