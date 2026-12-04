@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Statistics used by the analysis steps."""
 
+import itertools
+
 import numpy as np
 import statsmodels.api as sm
 from scipy import stats
-from sklearn.linear_model import LogisticRegression, LogisticRegressionCV
+from sklearn.linear_model import LogisticRegressionCV
 from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import StratifiedGroupKFold, StratifiedKFold
 from sklearn.pipeline import make_pipeline
@@ -94,12 +96,8 @@ def interaction(y, x, group, covariates=None):
     return dict(coef=float(fit.params[-1]), lo=float(lo), hi=float(hi), p=float(fit.pvalues[-1]), n=n)
 
 
-def _logistic(cv, penalty="cv"):
-    """Logistic regression on standardized predictors. penalty "cv": L2, C chosen by inner cross-validation on
-    log-loss; a number: L2 with that C; None: unpenalized."""
-    if penalty != "cv":
-        model = LogisticRegression(C=np.inf if penalty is None else penalty, max_iter=5000)
-        return make_pipeline(StandardScaler(), model)
+def _logistic(cv):
+    """L2 logistic regression on standardized predictors, C chosen by inner cross-validation on log-loss."""
     low, high, count = config.PENALTY_GRID
     model = LogisticRegressionCV(Cs=np.logspace(low, high, count), cv=cv, scoring="neg_log_loss", max_iter=5000,
                                  l1_ratios=(0.0,), use_legacy_attributes=False)
@@ -114,19 +112,18 @@ def _inner_folds(X, y, groups=None):
     return list(folds.split(X, y, groups))
 
 
-def _fit_predict(X_train, y_train, X_test, groups=None, penalty="cv"):
+def _fit_predict(X_train, y_train, X_test, groups=None):
     """Fit on the training rows and return predicted probabilities for the test rows."""
-    cv = _inner_folds(X_train, y_train, groups) if penalty == "cv" else None
-    return _logistic(cv, penalty).fit(X_train, y_train).predict_proba(X_test)[:, 1]
+    return _logistic(_inner_folds(X_train, y_train, groups)).fit(X_train, y_train).predict_proba(X_test)[:, 1]
 
 
 def chosen_c(X, y):
-    """C that inner cross-validation picks on all rows (penalty "cv")."""
+    """C that inner cross-validation picks on all rows."""
     X, y = np.asarray(X, float), np.asarray(y, int)
     return float(_logistic(_inner_folds(X, y)).fit(X, y)[-1].C_)
 
 
-def cv_auc(X, y, seed, groups=None, penalty="cv"):
+def cv_auc(X, y, seed, groups=None):
     """AUC of out-of-fold predicted probabilities from one stratified split into config.CV_FOLDS folds. `groups`
     keeps the copies of one participant in a bootstrap resample in the same fold."""
     p = np.empty(len(y))
@@ -135,31 +132,39 @@ def cv_auc(X, y, seed, groups=None, penalty="cv"):
     else:
         folds = StratifiedGroupKFold(config.CV_FOLDS, shuffle=True, random_state=seed).split(X, y, groups)
     for train, test in folds:
-        p[test] = _fit_predict(X[train], y[train], X[test], None if groups is None else groups[train], penalty)
+        p[test] = _fit_predict(X[train], y[train], X[test], None if groups is None else groups[train])
     return float(roc_auc_score(y, p))
 
 
-def _resample_gain(X0, X1, y, b, penalty="cv"):
-    """AUC gain on bootstrap resample b of participants, averaged over config.CV_REPEATS splits as in auc_gain."""
-    drawn = np.random.default_rng([config.SEED, b]).integers(0, len(y), len(y))
+def _resample_gain(X0, X1, y, b):
+    """AUC gain on bootstrap resample b of participants, averaged over config.CV_REPEATS splits as in auc_gain, and
+    the number of redraws: a resample whose folds leave a training set with one outcome class (possible when few
+    participants have the event) is drawn again."""
     seeds = range(config.SEED, config.SEED + config.CV_REPEATS)
-    return float(np.mean([cv_auc(X1[drawn], y[drawn], s, drawn, penalty)
-                          - cv_auc(X0[drawn], y[drawn], s, drawn, penalty) for s in seeds]))
+    for redraws in itertools.count():
+        drawn = np.random.default_rng([config.SEED, b, redraws]).integers(0, len(y), len(y))
+        try:
+            return float(np.mean([cv_auc(X1[drawn], y[drawn], s, drawn) - cv_auc(X0[drawn], y[drawn], s, drawn)
+                                  for s in seeds])), redraws
+        except ValueError as error:
+            if "class" not in str(error):
+                raise
 
 
-def auc_gain(X0, X1, y, penalty="cv"):
+def auc_gain(X0, X1, y):
     """Cross-validated AUC without (X0) and with (X1) the LLM score, mean of config.CV_REPEATS splits. 95% CI and
     p of the gain by bootstrapping participants and repeating the cross-validation on each resample."""
     X0, X1, y = np.asarray(X0, float), np.asarray(X1, float), np.asarray(y, int)
     seeds = range(config.SEED, config.SEED + config.CV_REPEATS)
-    without = float(np.mean([cv_auc(X0, y, s, penalty=penalty) for s in seeds]))
-    with_llm = float(np.mean([cv_auc(X1, y, s, penalty=penalty) for s in seeds]))
-    gains = np.array(Parallel(n_jobs=config.JOBS)(delayed(_resample_gain)(X0, X1, y, b, penalty)
-                                                  for b in range(config.BOOTSTRAP_RESAMPLES)))
+    without = float(np.mean([cv_auc(X0, y, s) for s in seeds]))
+    with_llm = float(np.mean([cv_auc(X1, y, s) for s in seeds]))
+    results = Parallel(n_jobs=config.JOBS)(delayed(_resample_gain)(X0, X1, y, b)
+                                           for b in range(config.BOOTSTRAP_RESAMPLES))
+    gains = np.array([gain for gain, _ in results])
     lo, hi = np.percentile(gains, [2.5, 97.5])
     p = min(1.0, 2 * (min(np.sum(gains <= 0), np.sum(gains >= 0)) + 1) / (len(gains) + 1))
     return dict(auc_without=without, auc_with=with_llm, gain=with_llm - without, lo=float(lo), hi=float(hi),
-                p=float(p), n=len(y), events=int(y.sum()))
+                p=float(p), n=len(y), events=int(y.sum()), redraws=sum(r for _, r in results))
 
 
 def _independent(X, n):

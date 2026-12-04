@@ -121,10 +121,19 @@ def test_auc_gain_is_reproducible_on_any_number_of_cores(quick, monkeypatch):
         assert stats.auc_gain(X0, X1, y) == one
 
 
-def test_fixed_and_no_penalty(quick):
-    X0, X1, y = _ideation(signal=1.0, n=300)
-    for penalty in (1.0, None):
-        result = stats.auc_gain(X0, X1, y, penalty)
-        assert result["gain"] > 0.05 and result["lo"] > 0
+def test_chosen_c_is_on_the_grid(quick):
+    _, X1, y = _ideation(signal=1.0, n=300)
     low, high, count = config.PENALTY_GRID
-    assert 10.0 ** low <= stats.chosen_c(X1, y) <= 10.0 ** high
+    assert np.isclose(np.logspace(low, high, count), stats.chosen_c(X1, y)).any()
+
+
+def test_resamples_with_one_class_in_a_training_fold_are_drawn_again(monkeypatch):
+    for name, value in dict(CV_FOLDS=3, CV_REPEATS=1, INNER_FOLDS=2, PENALTY_GRID=(-2, 2, 3),
+                            BOOTSTRAP_RESAMPLES=20).items():
+        monkeypatch.setattr(config, name, value)
+    rng = np.random.default_rng(3)
+    X0 = rng.normal(size=(60, 2))
+    y = np.zeros(60, int)
+    y[:4] = 1                                                   # four events
+    result = stats.auc_gain(X0, np.column_stack([X0, rng.normal(size=60)]), y)
+    assert result["redraws"] > 0 and np.isfinite([result["lo"], result["hi"], result["p"]]).all()

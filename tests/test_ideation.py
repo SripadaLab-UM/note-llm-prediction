@@ -36,15 +36,30 @@ def test_cells(inputs):
     assert set(X0[:, 0]) <= set(baseline.dropna())          # first column is the baseline total
 
 
+def test_fewest_events_for_ten_by_ten_folds():
+    assert step.fewest() == 12                                  # 12 - 2 in the held-out fold = 10 per training fold
+
+
 def test_too_few_events_leave_the_cell_blank(inputs, monkeypatch):
     sample, tables = inputs
-    monkeypatch.setattr(config, "CV_FOLDS", 10 ** 6)
+    monkeypatch.setattr(step, "fewest", lambda: 10 ** 6)
     table = step.build(sample, tables)
-    assert len(table) == len(step.GROUPS) * len(config.OUTCOME_WAVES) * len(step.MODELS)
+    assert len(table) == len(step.GROUPS) * len(config.OUTCOME_WAVES)
     assert table["gain"].isna().all() and (table["n"] > 0).all()
 
 
-def test_rows_on_made_up_data(monkeypatch):
+def test_writes_a_row_per_cell(synthetic_folder, tmp_path, monkeypatch):
+    monkeypatch.setattr(step, "fewest", lambda: 10 ** 6)
+    monkeypatch.setattr("sys.argv", ["01_build_sample.py", str(synthetic_folder), str(tmp_path / "01")])
+    first.main()
+    monkeypatch.setattr("sys.argv", ["08_suicidal_ideation.py", str(synthetic_folder), str(tmp_path / "01"),
+                                     str(tmp_path / "08")])
+    step.main()
+    table = pd.read_csv(tmp_path / "08" / "ideation.csv")
+    assert list(table.columns) == step.COLUMNS and len(table) == len(step.GROUPS) * len(config.OUTCOME_WAVES)
+
+
+def test_row_on_made_up_data(monkeypatch):
     for name, value in dict(CV_FOLDS=5, CV_REPEATS=2, INNER_FOLDS=3, PENALTY_GRID=(-4, 2, 5),
                             BOOTSTRAP_RESAMPLES=10).items():
         monkeypatch.setattr(config, name, value)
@@ -54,9 +69,7 @@ def test_rows_on_made_up_data(monkeypatch):
     y = (X0[:, 0] + score + rng.normal(size=200) > 0.5).astype(int)
     X1 = np.column_stack([X0, score])
     monkeypatch.setattr(step, "cells", lambda sample, tables: iter([("all", "week6", X0, X1, y)]))
-    table = step.build(None, None).set_index("model")
-    assert list(table.index) == list(step.MODELS)
-    assert np.allclose(table["gain"], table["auc_with"] - table["auc_without"])
-    assert (table["gain"] > 0).all() and (table["n"] == 200).all() and (table["events"] == y.sum()).all()
-    assert table["lrt_p"].nunique() == 1 and table.loc["unpenalized", "lrt_p"] < 0.001
-    assert table["c_with"].notna().tolist() == [True, False, False]
+    row = step.build(None, None).iloc[0]
+    assert np.isclose(row["gain"], row["auc_with"] - row["auc_without"]) and row["gain"] > 0
+    assert row["n"] == 200 and row["events"] == y.sum() and row["redraws"] == 0
+    assert row["lrt_df"] == 1 and row["lrt_p"] < 0.001 and row["c_without"] > 0 and row["c_with"] > 0

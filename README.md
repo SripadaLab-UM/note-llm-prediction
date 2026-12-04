@@ -46,6 +46,8 @@ python 09_ambient.py synthetic/data outputs outputs
 python 10_figures.py outputs outputs/results
 ```
 
+Step 08 takes hours: it reruns the cross-validation on 500 bootstrap resamples per cell. `config.JOBS` sets the number of CPU cores.
+
 ```bash
 pytest -q
 ```
