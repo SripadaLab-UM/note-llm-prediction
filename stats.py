@@ -179,8 +179,8 @@ def _independent(X, n):
 
 
 def lrt(X0, X1, y):
-    """Likelihood-ratio test of the columns X1 adds to X0, in unpenalized logistic regression, each on its
-    independent columns. Returns the statistic, its degrees of freedom and p."""
+    """Likelihood-ratio test of the columns X1 adds to X0 in unpenalized logistic regression: statistic, df, p.
+    Tests the added coefficients rather than the AUC change (Pepe et al. 2013, Stat Med 32:1467)."""
     f0, f1 = (sm.Logit(y, _independent(X, len(y))).fit(disp=0) for X in (X0, X1))
     statistic = 2 * (f1.llf - f0.llf)
     df = int(f1.df_model - f0.df_model)
