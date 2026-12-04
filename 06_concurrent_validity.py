@@ -74,32 +74,33 @@ def build(sample: pd.DataFrame, tables: dict[str, pd.DataFrame]) -> pd.DataFrame
     return pd.DataFrame(rows)
 
 
+def pairs(sample: pd.DataFrame, tables: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
+    """Per questionnaire, each person's baseline score ("own") and item sum ("llm") at config.PRIMARY_VERSION."""
+    people, llm = prepare(sample, tables)
+    llm = llm[llm["version"] == config.PRIMARY_VERSION]
+    out = {}
+    for questionnaire in schema.QUESTIONNAIRES:
+        score = llm[llm["questionnaire"] == questionnaire].set_index("person")["item_sum"].reindex(people.index)
+        out[questionnaire] = pd.DataFrame({"own": column(people, f"{config.OWN_BASELINE[questionnaire]}_baseline"),
+                                           "llm": score}).dropna()
+    return out
+
+
 def bins(sample: pd.DataFrame, tables: dict[str, pd.DataFrame]) -> pd.DataFrame:
     """Up to DECILES bins of the baseline self-report per questionnaire at config.PRIMARY_VERSION, tied scores in one
     bin, with the least-squares line of the score on the self-report."""
-    people, llm = prepare(sample, tables)
-    llm = llm[llm["version"] == config.PRIMARY_VERSION]
     rows = []
-    for questionnaire in schema.QUESTIONNAIRES:
-        score = llm[llm["questionnaire"] == questionnaire].set_index("person")["item_sum"].reindex(people.index)
-        pairs = pd.DataFrame({"own": column(people, f"{config.OWN_BASELINE[questionnaire]}_baseline"),
-                              "llm": score}).dropna()
-        if len(pairs) < DECILES or pairs["own"].nunique() < 2:
+    for questionnaire, both in pairs(sample, tables).items():
+        if len(both) < DECILES or both["own"].nunique() < 2:
             continue
-        pairs["bin"] = pd.qcut(pairs["own"], DECILES, labels=False, duplicates="drop") + 1
-        slope, intercept = np.polyfit(pairs["own"], pairs["llm"], 1)
-        fit = dict(fit_intercept=intercept, fit_slope=slope, fit_x_mean=pairs["own"].mean(),
-                   fit_x_ss=((pairs["own"] - pairs["own"].mean()) ** 2).sum(),
-                   fit_residual_sd=np.sqrt(((pairs["llm"] - intercept - slope * pairs["own"]) ** 2).sum()
-                                           / (len(pairs) - 2)))
-        for number, group in pairs.groupby("bin"):
+        fit = {f"fit_{key}": value for key, value in stats.line(both["own"], both["llm"]).items() if key != "n"}
+        both = both.assign(bin=pd.qcut(both["own"], DECILES, labels=False, duplicates="drop") + 1)
+        for number, group in both.groupby("bin"):
             half = 1.96 * group["llm"].std() / np.sqrt(len(group))
             rows.append(dict(questionnaire=questionnaire, bin=int(number), n=len(group),
                              self_report=group["own"].mean(), llm=group["llm"].mean(),
-                             llm_lo=group["llm"].mean() - half, llm_hi=group["llm"].mean() + half,
-                             **fit))
-    return pd.DataFrame(rows, columns=["questionnaire", "bin", "n", "self_report", "llm", "llm_lo", "llm_hi",
-                                       *FIT])
+                             llm_lo=group["llm"].mean() - half, llm_hi=group["llm"].mean() + half, **fit))
+    return pd.DataFrame(rows, columns=["questionnaire", "bin", "n", "self_report", "llm", "llm_lo", "llm_hi", *FIT])
 
 
 def main() -> None:

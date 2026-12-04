@@ -3,6 +3,7 @@
 
 import importlib
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -61,3 +62,30 @@ def test_bins_keep_ties_together_and_carry_the_fit(monkeypatch):
     assert bins["n"].sum() == 100
     assert bins["fit_slope"].iloc[0] == pytest.approx(0.5) and bins["fit_intercept"].iloc[0] == pytest.approx(2)
     assert bins["fit_x_mean"].iloc[0] == pytest.approx(own.mean()) and bins["fit_residual_sd"].iloc[0] == pytest.approx(0)
+
+
+def test_points_version_goes_to_the_outputs_folder(tmp_path, monkeypatch):
+    _outputs(tmp_path)
+    step06 = importlib.import_module("06_concurrent_validity")
+    rng = np.random.default_rng(0)
+    own = pd.Series(rng.integers(0, 27, 60).astype(float))
+    both = pd.DataFrame({"own": own, "llm": 1 + 0.5 * own + rng.normal(0, 1, 60)})
+    monkeypatch.setattr(step06, "pairs", lambda sample, tables: {q: both for q in QUESTIONNAIRES})
+    monkeypatch.setattr(step, "read_inputs", lambda folder, names: {})
+    pd.DataFrame({"person": ["p"]}).to_csv(tmp_path / "sample.csv", index=False)
+    monkeypatch.setattr("sys.argv", ["10_figures.py", str(tmp_path), str(tmp_path / "results"), "--points", "in"])
+    step.main()
+    assert (tmp_path / "figure2_points.png").stat().st_size > 0
+    assert not (tmp_path / "results" / "figure2_points.png").exists()
+
+
+def test_line_band_matches_statsmodels():
+    import statsmodels.api as sm
+    import stats
+    rng = np.random.default_rng(1)
+    x = rng.integers(0, 27, 300).astype(float)
+    y = 3 + 0.5 * x + rng.normal(0, 3, 300)
+    grid = np.array([0.0, 10, 26])
+    low = sm.OLS(y, sm.add_constant(x)).fit().get_prediction(sm.add_constant(grid)).conf_int()[:, 0]
+    line, half = stats.band(stats.line(x, y), grid)
+    assert np.allclose(line - half, low)

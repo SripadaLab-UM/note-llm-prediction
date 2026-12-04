@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Step 10: figures, the values each plots, and the summary tables.
 
-    python 10_figures.py <step outputs folder> <results folder>
+    python 10_figures.py <step outputs folder> <results folder> [--points <input folder>]
 
 Reads the CSV files steps 05-09 wrote to the outputs folder; a figure whose inputs are absent is skipped.
+With --points, also writes figure2_points.png (one dot per person) to the outputs folder; it is participant-level and
+never goes in the results folder.
 
 Writes to the results folder:
     figure1.png, figure1_data.csv   prediction beyond baseline (step 07)
@@ -14,6 +16,7 @@ Writes to the results folder:
     tables.md                       participant summary (step 05) and agreement at the primary version (step 06)
 """
 import argparse
+import importlib
 from pathlib import Path
 
 import matplotlib
@@ -23,9 +26,10 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 from matplotlib.ticker import MaxNLocator  # noqa: E402
 import pandas as pd  # noqa: E402
-from scipy import stats  # noqa: E402
 
 import config  # noqa: E402
+import stats  # noqa: E402
+from inputs import read_inputs  # noqa: E402
 
 QUESTIONNAIRES = {"phq9": "PHQ-9", "gad7": "GAD-7", "pcl5": "PCL-5", "pansi_neg": "PANSI negative"}
 VERSIONS = {"raw": "Raw note", "regex": "Basic regex", "rules": "Regex + rules", "llm_rules": "LLM + rules",
@@ -89,15 +93,30 @@ def square(ax, top: float) -> None:
     ax.yaxis.set_major_locator(locator)
 
 
-def fit_line(ax, rows: pd.DataFrame, span: tuple[float, float] | None = None) -> None:
-    """The least-squares line with the 95% confidence band of the mean, across `span` (default: the bin means)."""
-    fit, n = rows.iloc[0], rows["n"].sum()
-    x = np.linspace(*(span or (rows["self_report"].min(), rows["self_report"].max())), 50)
-    y = fit["fit_intercept"] + fit["fit_slope"] * x
-    half = (stats.t.ppf(0.975, n - 2) * fit["fit_residual_sd"]
-            * np.sqrt(1 / n + (x - fit["fit_x_mean"]) ** 2 / fit["fit_x_ss"]))
+def draw_fit(ax, fit: dict, low: float, high: float) -> None:
+    """The least-squares line from low to high, with its 95% confidence band."""
+    x = np.linspace(low, high, 50)
+    y, half = stats.band(fit, x)
     ax.fill_between(x, y - half, y + half, color=TEXT, alpha=0.12, linewidth=0, zorder=1)
     ax.plot(x, y, color=TEXT, linewidth=1.2, zorder=2)
+
+
+def r_lines(ax, concurrent: pd.DataFrame | None, q: str) -> None:
+    """r, demographics-adjusted r and n under the panel, at config.PRIMARY_VERSION."""
+    if concurrent is None:
+        return
+    r = concurrent[(concurrent["version"] == config.PRIMARY_VERSION) & (concurrent["questionnaire"] == q)
+                   & (concurrent["score"] == "item sum")]
+    if not len(r):
+        return
+    r = r.iloc[0]
+    lines = [(f"r = {short(r['r'])} [{short(r['lo'])}, {short(r['hi'])}]", TEXT, "normal"),
+             (f"adjusted r = {short(r['r_adjusted'])} [{short(r['lo_adjusted'])}, {short(r['hi_adjusted'])}]", TEAL,
+              "bold"),
+             (f"n = {r['n']:.0f}", MUTED, "normal")]
+    for i, (text, color, weight) in enumerate(lines):
+        ax.annotate(text, (0.5, 0), xycoords="axes fraction", xytext=(0, -36 - 11 * i), textcoords="offset points",
+                    ha="center", va="top", color=color, fontweight=weight, fontsize=7.5)
 
 
 def save(fig, data: pd.DataFrame, results: Path, name: str) -> None:
@@ -132,31 +151,47 @@ def figure2(bins: pd.DataFrame, concurrent: pd.DataFrame | None, results: Path) 
     fig, axes = plt.subplots(1, len(QUESTIONNAIRES), figsize=(10, 3.4))
     for ax, (q, name) in zip(axes, QUESTIONNAIRES.items()):
         rows = bins[bins["questionnaire"] == q]
-        fit_line(ax, rows)
-        ax.errorbar(rows["self_report"], rows["llm"], yerr=[rows["llm"] - rows["llm_lo"], rows["llm_hi"] - rows["llm"]],
-                    fmt="o", color=TEAL, ecolor=TEAL, elinewidth=1, capsize=0, markersize=4.5,
-                    markeredgecolor="white", markeredgewidth=0.8, zorder=3)
+        if len(rows):
+            fit = {key: rows[f"fit_{key}"].iloc[0] for key in ("intercept", "slope", "x_mean", "x_ss", "residual_sd")}
+            draw_fit(ax, fit | {"n": rows["n"].sum()}, rows["self_report"].min(), rows["self_report"].max())
+            ax.errorbar(rows["self_report"], rows["llm"], yerr=[rows["llm"] - rows["llm_lo"],
+                                                                 rows["llm_hi"] - rows["llm"]],
+                        fmt="o", color=TEAL, ecolor=TEAL, elinewidth=1, capsize=0, markersize=4.5,
+                        markeredgecolor="white", markeredgewidth=0.8, zorder=3)
+            square(ax, 1.05 * max(rows["self_report"].max(), rows["llm_hi"].max()))
         ax.set_title(name)
         ax.set_xlabel("Self-report")
         ax.grid(axis="x", color=GRID, linewidth=0.8)
-        square(ax, 1.05 * max(rows["self_report"].max(), rows["llm_hi"].max()))
-        if concurrent is None:
-            continue
-        r = concurrent[(concurrent["version"] == config.PRIMARY_VERSION) & (concurrent["questionnaire"] == q)
-                       & (concurrent["score"] == "item sum")]
-        if len(r):
-            r = r.iloc[0]
-            lines = [(f"r = {short(r['r'])} [{short(r['lo'])}, {short(r['hi'])}]", TEXT, "normal"),
-                     (f"adjusted r = {short(r['r_adjusted'])} [{short(r['lo_adjusted'])}, "
-                      f"{short(r['hi_adjusted'])}]", TEAL, "bold"),
-                     (f"n = {r['n']:.0f}", MUTED, "normal")]
-            for i, (text, color, weight) in enumerate(lines):
-                ax.annotate(text, (0.5, 0), xycoords="axes fraction", xytext=(0, -36 - 11 * i),
-                            textcoords="offset points", ha="center", va="top", color=color,
-                        fontweight=weight, fontsize=7.5)
+        r_lines(ax, concurrent, q)
     axes[0].set_ylabel("LLM score")
     fig.tight_layout()
     save(fig, bins, results, "figure2")
+
+
+def figure2_points(inputs: Path, outputs: Path, concurrent: pd.DataFrame | None) -> None:
+    """Figure 2 with one dot per person (jittered sideways) and the least-squares line fitted to the dots, from the
+    lowest to the highest self-report. Participant-level: written to the outputs folder, never to results."""
+    step06 = importlib.import_module("06_concurrent_validity")
+    tables = read_inputs(inputs, ["participants", "llm_items", "llm_global"])
+    sample = pd.read_csv(outputs / "sample.csv", dtype={"person": str, "visit": str}, keep_default_na=False,
+                         na_values=[""])
+    fig, axes = plt.subplots(1, len(QUESTIONNAIRES), figsize=(10, 3.4))
+    people = step06.pairs(sample, tables)
+    for ax, (q, name) in zip(axes, QUESTIONNAIRES.items()):
+        both = people.get(q, pd.DataFrame(columns=["own", "llm"]))
+        if len(both) > 2:
+            jitter = np.random.default_rng(0).uniform(-0.3, 0.3, len(both))    # whole-number scores stack otherwise
+            ax.scatter(both["own"] + jitter, both["llm"], s=6, color=TEAL, alpha=0.3, linewidths=0, zorder=2)
+            draw_fit(ax, stats.line(both["own"], both["llm"]), both["own"].min(), both["own"].max())
+            square(ax, 1.05 * max(both["own"].max(), both["llm"].max()))
+        ax.set_title(name)
+        ax.set_xlabel("Self-report")
+        ax.grid(axis="x", color=GRID, linewidth=0.8)
+        r_lines(ax, concurrent, q)
+    axes[0].set_ylabel("LLM score")
+    fig.tight_layout()
+    fig.savefig(outputs / "figure2_points.png", dpi=DPI, bbox_inches="tight")
+    plt.close(fig)
 
 
 def figure3(concurrent: pd.DataFrame, results: Path) -> None:
@@ -287,6 +322,8 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("outputs", type=Path)
     ap.add_argument("results", type=Path)
+    ap.add_argument("--points", type=Path, metavar="INPUTS",
+                    help="also draw Figure 2 with every person's point into the outputs folder, from this input folder")
     a = ap.parse_args()
     a.results.mkdir(parents=True, exist_ok=True)
     style()
@@ -303,6 +340,8 @@ def main() -> None:
         figure4(found["ideation"], a.results)
     if found["ambient_agreement"] is not None and found["ambient_interaction"] is not None:
         efigure1(found["ambient_agreement"], found["ambient_interaction"], a.results)
+    if a.points:
+        figure2_points(a.points, a.outputs, found["concurrent"])
     (a.results / "tables.md").write_text(tables(found["table1"], found["concurrent"]))
     print("\n".join(sorted(path.name for path in a.results.iterdir())))
 

@@ -33,6 +33,24 @@ def fisher_ci(r, n, k):
     return float(np.tanh(np.arctanh(r) - half)), float(np.tanh(np.arctanh(r) + half))
 
 
+def line(x, y) -> dict:
+    """Least-squares line of y on x, with what its 95% confidence band needs (mean and sum of squares of x, residual
+    SD, n)."""
+    x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
+    slope, intercept = np.polyfit(x, y, 1)
+    residual_sd = np.sqrt(((y - intercept - slope * x) ** 2).sum() / (len(x) - 2))
+    return dict(intercept=intercept, slope=slope, x_mean=x.mean(), x_ss=((x - x.mean()) ** 2).sum(),
+                residual_sd=residual_sd, n=len(x))
+
+
+def band(fit: dict, x):
+    """The line at x and the half-width of its 95% confidence band (mean prediction)."""
+    x = np.asarray(x, dtype=float)
+    half = (stats.t.ppf(0.975, fit["n"] - 2) * fit["residual_sd"]
+            * np.sqrt(1 / fit["n"] + (x - fit["x_mean"]) ** 2 / fit["x_ss"]))
+    return fit["intercept"] + fit["slope"] * x, half
+
+
 def partial_r(y, x, covariates=None):
     """Partial r of x and y given the covariates (correlation of OLS residuals; plain r without covariates), with
     p (df = n - 2 - k) and Fisher 95% CI; k = independent covariate columns. Blank if n <= k + 3."""
