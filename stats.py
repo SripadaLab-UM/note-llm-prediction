@@ -6,6 +6,7 @@ import itertools
 import numpy as np
 import statsmodels.api as sm
 from scipy import stats
+from scipy.special import expit
 from sklearn.linear_model import LogisticRegressionCV
 from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import StratifiedGroupKFold, StratifiedKFold
@@ -96,10 +97,16 @@ def interaction(y, x, group, covariates=None):
     return dict(coef=float(fit.params[-1]), lo=float(lo), hi=float(hi), p=float(fit.pvalues[-1]), n=n)
 
 
+def neg_log_loss(model, X, y):
+    """scikit-learn's neg_log_loss for a binary model, without its validation overhead (same clipping)."""
+    p = np.clip(expit(X @ model.coef_.ravel() + model.intercept_), np.finfo(float).eps, 1 - np.finfo(float).eps)
+    return float(np.mean(y * np.log(p) + (1 - y) * np.log(1 - p)))
+
+
 def _logistic(cv):
     """L2 logistic regression on standardized predictors, C chosen by inner cross-validation on log-loss."""
     low, high, count = config.PENALTY_GRID
-    model = LogisticRegressionCV(Cs=np.logspace(low, high, count), cv=cv, scoring="neg_log_loss", max_iter=5000,
+    model = LogisticRegressionCV(Cs=np.logspace(low, high, count), cv=cv, scoring=neg_log_loss, max_iter=5000,
                                  l1_ratios=(0.0,), use_legacy_attributes=False)
     return make_pipeline(StandardScaler(), model)
 
@@ -156,8 +163,9 @@ def auc_gain(X0, X1, y):
     p of the gain by bootstrapping participants and repeating the cross-validation on each resample."""
     X0, X1, y = np.asarray(X0, float), np.asarray(X1, float), np.asarray(y, int)
     seeds = range(config.SEED, config.SEED + config.CV_REPEATS)
-    without = float(np.mean([cv_auc(X0, y, s) for s in seeds]))
-    with_llm = float(np.mean([cv_auc(X1, y, s) for s in seeds]))
+    point = Parallel(n_jobs=config.JOBS)(delayed(cv_auc)(X, y, s) for X in (X0, X1) for s in seeds)
+    without = float(np.mean(point[:config.CV_REPEATS]))
+    with_llm = float(np.mean(point[config.CV_REPEATS:]))
     results = Parallel(n_jobs=config.JOBS)(delayed(_resample_gain)(X0, X1, y, b)
                                            for b in range(config.BOOTSTRAP_RESAMPLES))
     gains = np.array([gain for gain, _ in results])
