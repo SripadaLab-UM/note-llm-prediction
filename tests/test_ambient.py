@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 import statsmodels.formula.api as smf
+from scipy.stats import zscore
 
 import config
 import schema
@@ -34,7 +35,6 @@ def test_interaction_with_one_group_is_blank():
 
 
 def test_constant_or_missing_values_give_blanks_not_errors():
-    assert (step.z(pd.Series([3.0, 3.0, 3.0])) == 0).all() and (step.z(pd.Series([3.0])) == 0).all()
     rng = np.random.default_rng(2)
     y, group = rng.normal(size=40), np.arange(40) % 2
     assert np.isnan(stats.interaction(y, np.zeros(40), group)["coef"])              # a score that does not vary
@@ -101,7 +101,8 @@ def test_interaction_is_the_ols_term_on_z_scores(inputs):
     _, interactions = step.build(sample, tables)
     own, later = "phq9_total_baseline", "phq9_total_week6"
     rows = _rows(sample, tables, "phq9", [later, own, "ambient", *config.DEMOGRAPHICS]).reset_index(drop=True)
-    frame = rows[config.DEMOGRAPHICS].assign(y=step.z(rows[later]), x=step.z(rows["score"]), base=step.z(rows[own]),
+    frame = rows[config.DEMOGRAPHICS].assign(y=zscore(rows[later], ddof=1), x=zscore(rows["score"], ddof=1),
+                                             base=zscore(rows[own], ddof=1),
                                              g=rows["ambient"])
     fit = smf.ols("y ~ base + " + " + ".join(config.DEMOGRAPHICS) + " + x * g", data=frame).fit()
     row = interactions[(interactions["questionnaire"] == "phq9") & (interactions["wave"] == "week6")].iloc[0]
@@ -109,7 +110,7 @@ def test_interaction_is_the_ols_term_on_z_scores(inputs):
     assert row["coef"] == pytest.approx(fit.params["x:g"]) and row["p"] == pytest.approx(fit.pvalues["x:g"])
 
 
-def test_constant_baseline_still_runs(inputs):
+def test_constant_baseline_gives_blanks(inputs):
     sample, tables = inputs
     _, interactions = step.build(sample.assign(phq9_total_baseline=5.0), tables)
-    assert np.isfinite(interactions.loc[interactions["questionnaire"] == "phq9", "coef"]).all()
+    assert interactions.loc[interactions["questionnaire"] == "phq9", "coef"].isna().all()
