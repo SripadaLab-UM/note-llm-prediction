@@ -115,3 +115,42 @@ def test_figure4_axis_holds_every_auc(tmp_path):
     finally:
         step.save = original
     assert captured["xlim"][0] < 0.34 and captured["xlim"][1] > 0.97
+
+
+def _figure(draw, *args):
+    """Run a figure function, returning its first axes instead of saving."""
+    step.style()
+    captured = {}
+    original = step.save
+    step.save = lambda fig, data, results, name: captured.update(ax=fig.axes[0], fig=fig)
+    try:
+        draw(*args)
+    finally:
+        step.save = original
+    return captured
+
+
+def test_figure3_without_the_raw_version(tmp_path):
+    est = dict(n=100, r=0.3, lo=0.1, hi=0.5, p=0.01)
+    concurrent = pd.DataFrame([dict(version=config.PRIMARY_VERSION, questionnaire=q, score="item sum", **est)
+                               for q in QUESTIONNAIRES])
+    assert _figure(step.figure3, concurrent, tmp_path)["ax"] is not None
+
+
+def test_figure4_star_on_the_with_score_point_when_it_is_lower(tmp_path):
+    ideation = pd.DataFrame([dict(group="all", wave="week6", n=300, events=40, auc_without=0.8, auc_with=0.7,
+                                  gain=-0.1, lo=-0.15, hi=-0.05, p=0.01)])
+    texts = [a.get_text() for a in _figure(step.figure4, ideation, tmp_path)["ax"].texts]
+    assert ".70*" in texts and ".80" in texts
+
+
+def test_points_with_one_self_report_value(tmp_path, monkeypatch):
+    _outputs(tmp_path)
+    step06 = importlib.import_module("06_concurrent_validity")
+    both = pd.DataFrame({"own": [0.0] * 20, "llm": np.linspace(0, 5, 20)})
+    monkeypatch.setattr(step06, "pairs", lambda sample, tables: {q: both for q in QUESTIONNAIRES})
+    monkeypatch.setattr(step, "read_inputs", lambda folder, names: {})
+    pd.DataFrame({"person": ["p"]}).to_csv(tmp_path / "sample.csv", index=False)
+    monkeypatch.setattr("sys.argv", ["10_figures.py", str(tmp_path), str(tmp_path / "results"), "--points", "in"])
+    step.main()
+    assert (tmp_path / "figure2_points.png").stat().st_size > 0

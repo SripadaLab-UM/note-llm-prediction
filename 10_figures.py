@@ -60,7 +60,7 @@ def read(folder: Path, name: str) -> pd.DataFrame | None:
 
 def short(value: float) -> str:
     """.14, -.05: two decimals without the leading zero."""
-    return f"{value:.2f}".replace("0.", ".", 1)
+    return "–" if pd.isna(value) else f"{value:.2f}".replace("0.", ".", 1)
 
 
 def spread(values, gap: float) -> np.ndarray:
@@ -183,7 +183,8 @@ def figure2_points(inputs: Path, outputs: Path, concurrent: pd.DataFrame | None)
         if len(both) > 2:
             jitter = np.random.default_rng(0).uniform(-0.3, 0.3, len(both))    # whole-number scores stack otherwise
             ax.scatter(both["own"] + jitter, both["llm"], s=6, color=TEAL, alpha=0.3, linewidths=0, zorder=2)
-            draw_fit(ax, stats.line(both["own"], both["llm"]), both["own"].min(), both["own"].max())
+            if both["own"].nunique() > 1:
+                draw_fit(ax, stats.line(both["own"], both["llm"]), both["own"].min(), both["own"].max())
             square(ax, 1.05 * max(both["own"].max(), both["llm"].max()))
         ax.set_title(name)
         ax.set_xlabel("Self-report")
@@ -215,11 +216,12 @@ def figure3(concurrent: pd.DataFrame, results: Path) -> None:
     ax.set_xticks(range(len(VERSIONS)), VERSIONS.values())
     ax.set_ylabel("r with baseline self-report")
     side.axis("off")
-    by = data.pivot(index="questionnaire", columns="version", values="r")
+    by = data.pivot(index="questionnaire", columns="version", values="r").reindex(columns=["raw",
+                                                                                       config.PRIMARY_VERSION])
     cells = [[name, short(by.loc[q, "raw"]), short(by.loc[q, config.PRIMARY_VERSION]),
               short(by.loc[q, config.PRIMARY_VERSION] - by.loc[q, "raw"])]
              for q, name in QUESTIONNAIRES.items() if q in by.index]
-    table = side.table(cells, colLabels=["", "Raw\nnote", "Primary", "Change"], loc="center", edges="open",
+    table = side.table(cells or [["", "", "", ""]], colLabels=["", "Raw\nnote", "Primary", "Change"], loc="center", edges="open",
                        cellLoc="right", colWidths=[0.4, 0.2, 0.2, 0.2])
     table.auto_set_font_size(False)
     table.set_fontsize(7.5)
@@ -248,12 +250,13 @@ def figure4(ideation: pd.DataFrame, results: Path) -> None:
                label="Baseline PANSI + demographics (top rows) or demographics only (bottom rows)")
     ax.scatter(data["auc_with"], y, s=36, color=BLUE, zorder=3, label="With LLM rating added")
     for i, row in data.iterrows():
-        left, right = sorted((row["auc_without"], row["auc_with"]))
+        with_right = not row["auc_with"] < row["auc_without"]
         star = "*" if pd.notna(row["p"]) and row["p"] < 0.05 else ""
-        ax.annotate(short(left), (left, i), xytext=(-7, 0), textcoords="offset points", ha="right", va="center",
-                    color=MUTED)
-        ax.annotate(short(right) + (star if right == row["auc_with"] else ""), (right, i), xytext=(7, 0),
-                    textcoords="offset points", ha="left", va="center")
+        for value, text, color, right in ((row["auc_with"], short(row["auc_with"]) + star, TEXT, with_right),
+                                          (row["auc_without"], short(row["auc_without"]), MUTED, not with_right)):
+            if pd.notna(value):
+                ax.annotate(text, (value, i), xytext=(7 if right else -7, 0), textcoords="offset points",
+                            ha="left" if right else "right", va="center", color=color)
     ax.set_yticks(y, data["label"])
     ax.tick_params(axis="y", length=0, labelcolor=TEXT)
     ax.spines["left"].set_visible(False)
