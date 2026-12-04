@@ -59,6 +59,23 @@ def delta_r2(y, x, covariates=None):
     return dict(r2_without=float(without), r2_with=float(with_x), delta_r2=float(with_x - without))
 
 
+def interaction(y, x, group, covariates=None):
+    """OLS of y on the covariates, x, group (0/1) and x * group: the x * group coefficient with 95% CI and p. Blank
+    if any value is not finite, x * group adds nothing to the other columns (one group only) or n is not above their
+    rank + 1."""
+    y, x, group = (np.asarray(values, float) for values in (y, x, group))
+    n = len(y)
+    X = np.column_stack([_design(covariates, n), x, group, x * group])
+    if not (np.isfinite(X).all() and np.isfinite(y).all()):
+        return dict(coef=np.nan, lo=np.nan, hi=np.nan, p=np.nan, n=n)
+    rank = np.linalg.matrix_rank(X)
+    if rank == np.linalg.matrix_rank(X[:, :-1]) or n <= rank + 1:
+        return dict(coef=np.nan, lo=np.nan, hi=np.nan, p=np.nan, n=n)
+    fit = sm.OLS(y, X).fit()
+    lo, hi = fit.conf_int()[-1]
+    return dict(coef=float(fit.params[-1]), lo=float(lo), hi=float(hi), p=float(fit.pvalues[-1]), n=n)
+
+
 def _logistic(cv):
     """L2 logistic regression on standardized predictors, C chosen by inner cross-validation on log-loss."""
     low, high, count = config.PENALTY_GRID
