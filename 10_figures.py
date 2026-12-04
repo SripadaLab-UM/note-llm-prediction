@@ -79,7 +79,7 @@ def bars(ax, x, rows, color, width, label) -> None:
                 ecolor=TEXT, elinewidth=0.8, capsize=2, zorder=3)
     for xi, (value, hi) in zip(x, zip(rows["value"], rows["hi"])):
         if pd.notna(value):
-            ax.annotate(short(value), (xi, max(hi, value, 0)), xytext=(0, 3), textcoords="offset points",
+            ax.annotate(short(value), (xi, np.nanmax([hi, value, 0])), xytext=(0, 3), textcoords="offset points",
                         ha="center", va="bottom", fontsize=7, color=MUTED)
 
 
@@ -134,8 +134,9 @@ def figure1(prediction: pd.DataFrame, results: Path) -> None:
         for offset, (sample, color) in zip((-0.18, 0.18), zip(SAMPLES, (TEAL, PURPLE))):
             rows = here[here["sample"] == sample].set_index("questionnaire").reindex(list(QUESTIONNAIRES))
             bars(ax, position + offset, rows.rename(columns={"r": "value"}), color, 0.34, SAMPLES[sample])
-        n = here.pivot(index="questionnaire", columns="sample", values="n").reindex(list(QUESTIONNAIRES))
-        ticks = [f"{name}\nn = " + " / ".join(f"{v:.0f}" for v in n.loc[q, list(SAMPLES)].dropna())
+        n = here.pivot(index="questionnaire", columns="sample", values="n").reindex(index=list(QUESTIONNAIRES),
+                                                                                   columns=list(SAMPLES))
+        ticks = [f"{name}\nn = " + " / ".join("–" if pd.isna(v) else f"{v:.0f}" for v in n.loc[q])
                  for q, name in QUESTIONNAIRES.items()]
         ax.set_xticks(position, ticks)
         ax.axhline(0, color=MUTED, linewidth=0.8)
@@ -256,7 +257,8 @@ def figure4(ideation: pd.DataFrame, results: Path) -> None:
     ax.set_yticks(y, data["label"])
     ax.tick_params(axis="y", length=0, labelcolor=TEXT)
     ax.spines["left"].set_visible(False)
-    ax.set_xlim(0.4, 0.9)
+    values = data[["auc_without", "auc_with"]].stack()
+    ax.set_xlim(min(0.4, values.min() - 0.03), max(0.9, values.max() + 0.03))
     ax.set_xlabel("Cross-validated AUC for any suicidal ideation", fontweight="normal")
     ax.grid(False)
     fig.tight_layout()
@@ -295,7 +297,7 @@ def r_text(row) -> str:
 def tables(table1: pd.DataFrame | None, concurrent: pd.DataFrame | None) -> str:
     lines = []
     if table1 is not None:
-        rows = table1[table1["sample"] == "analysis"].set_index(["characteristic", "category"])
+        rows = table1[table1["sample"] == "analysis"].fillna({"category": ""}).set_index(["characteristic", "category"])
         lines += ["| Characteristic | Value |", "|---|---|"]
         lines.append(f"| Participants | {rows.loc[('Participants', ''), 'n'] if ('Participants', '') in rows.index else ''} |")
         for name in ["Age, y", *[f"Baseline {n}" for n in QUESTIONNAIRES.values()], "Note length, words"]:
@@ -325,6 +327,8 @@ def main() -> None:
     ap.add_argument("--points", type=Path, metavar="INPUTS",
                     help="also draw Figure 2 with every person's point into the outputs folder, from this input folder")
     a = ap.parse_args()
+    if a.points and a.outputs.resolve() == a.results.resolve():
+        ap.error("--points writes a participant-level figure: the results folder must differ from the outputs folder")
     a.results.mkdir(parents=True, exist_ok=True)
     style()
     found = {name: read(a.outputs, f"{name}.csv") for name in

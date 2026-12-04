@@ -1,5 +1,6 @@
 # Never commit data or outputs.
 *.csv
+!results/*.csv
 *.tsv
 *.txt
 !requirements.txt

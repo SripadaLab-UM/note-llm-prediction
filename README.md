@@ -41,7 +41,7 @@ python 05_table1.py synthetic/data outputs outputs
 python 06_concurrent_validity.py synthetic/data outputs outputs
 python 07_prediction.py synthetic/data outputs outputs
 python 09_ambient.py synthetic/data outputs outputs
-python 10_figures.py outputs results
+python 10_figures.py outputs outputs/results
 ```
 
 ```bash

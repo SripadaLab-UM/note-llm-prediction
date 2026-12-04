@@ -28,6 +28,9 @@ def _outputs(folder):
     pd.DataFrame([dict(group=g, wave=w, n=300, events=40, auc_without=0.7, auc_with=0.75, gain=0.05, lo=0.01,
                        hi=0.09, p=0.02) for g in ("all", "no ideation at baseline") for w in step.WAVES]).to_csv(
         folder / "ideation.csv", index=False)
+    pd.DataFrame([dict(sample="analysis", characteristic="Participants", category="", n=100),
+                  dict(sample="analysis", characteristic="Age, y", category="", n=100, mean=35.2, sd=14.9)]).to_csv(
+        folder / "table1.csv", index=False)
 
 
 def test_each_figure_and_its_data(tmp_path, monkeypatch):
@@ -44,6 +47,7 @@ def test_each_figure_and_its_data(tmp_path, monkeypatch):
     assert len(pd.read_csv(results / "figure4_data.csv")) == 4
     tables = (results / "tables.md").read_text()
     assert "PHQ-9 | 100 | 0.30 [0.10, 0.50]" in tables
+    assert "| Participants | 100 |" in tables and "| Age, y, mean (SD) | 35.2 (14.9) |" in tables
     assert config.PRIMARY_VERSION in step.VERSIONS
 
 
@@ -89,3 +93,25 @@ def test_line_band_matches_statsmodels():
     low = sm.OLS(y, sm.add_constant(x)).fit().get_prediction(sm.add_constant(grid)).conf_int()[:, 0]
     line, half = stats.band(stats.line(x, y), grid)
     assert np.allclose(line - half, low)
+
+
+def test_points_refused_when_results_is_the_outputs_folder(tmp_path, monkeypatch):
+    _outputs(tmp_path)
+    monkeypatch.setattr("sys.argv", ["10_figures.py", str(tmp_path), str(tmp_path), "--points", "in"])
+    with pytest.raises(SystemExit):
+        step.main()
+    assert not (tmp_path / "figure2_points.png").exists()
+
+
+def test_figure4_axis_holds_every_auc(tmp_path):
+    ideation = pd.DataFrame([dict(group="all", wave="week6", n=300, events=40, auc_without=0.34, auc_with=0.97,
+                                  gain=0.63, lo=0.5, hi=0.7, p=0.01)])
+    step.style()
+    captured = {}
+    original = step.save
+    step.save = lambda fig, data, results, name: captured.update(xlim=fig.axes[0].get_xlim())
+    try:
+        step.figure4(ideation, tmp_path)
+    finally:
+        step.save = original
+    assert captured["xlim"][0] < 0.34 and captured["xlim"][1] > 0.97
