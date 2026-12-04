@@ -17,6 +17,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from scipy.stats import zscore
 
 import config
 import schema
@@ -25,13 +26,6 @@ from inputs import read_inputs
 from scores import demographic_codes, llm_scores
 
 NOTE_TYPES = {"ambient AI": 1.0, "traditional": 0.0}
-
-
-def z(values: pd.Series) -> np.ndarray:
-    """z-scores; zeros if the values do not vary."""
-    values = values.to_numpy(float)
-    spread = values.std(ddof=1) if len(values) > 1 else 0.0
-    return (values - values.mean()) / spread if spread > 0 else np.zeros(len(values))
 
 
 def partial(frame: pd.DataFrame, outcome: str, covariates: list[str]) -> dict:
@@ -64,8 +58,9 @@ def build(sample: pd.DataFrame, tables: dict[str, pd.DataFrame]) -> tuple[pd.Dat
             outcome = f"{config.OWN_BASELINE[questionnaire]}_{wave}"
             rows = frame.reindex(columns=["score", outcome, own, "ambient", *config.DEMOGRAPHICS]).astype(float)
             rows = rows.dropna()
-            Z = np.column_stack([z(rows[own]), rows[config.DEMOGRAPHICS].to_numpy(float)])
-            result = stats.interaction(z(rows[outcome]), z(rows["score"]), rows["ambient"].to_numpy(float), Z)
+            Z = np.column_stack([zscore(rows[own], ddof=1), rows[config.DEMOGRAPHICS].to_numpy(float)])
+            result = stats.interaction(zscore(rows[outcome], ddof=1), zscore(rows["score"], ddof=1),
+                                       rows["ambient"].to_numpy(float), Z)
             interactions.append(dict(questionnaire=questionnaire, wave=wave, n=len(rows),
                                      n_ambient=int(rows["ambient"].sum()),
                                      **{k: result[k] for k in ("coef", "lo", "hi", "p")}))
