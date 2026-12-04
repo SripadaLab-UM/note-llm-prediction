@@ -3,7 +3,7 @@
 
     python 07_prediction.py <input folder> <step 01 output folder> <output folder>
 
-Analysis sample, and its subgroup whose baseline survey came on or before the note. For each questionnaire and
+Analysis sample, and its subgroup whose baseline survey came on a day before the note. For each questionnaire and
 config.OUTCOME_WAVES, the five-model item sum at config.PRIMARY_VERSION against the later self-report, controlling
 four nested covariate sets: the questionnaire's own baseline; + config.SYMPTOMS; + config.TRAITS;
 + config.DEMOGRAPHICS. All four on one set of rows, complete for every column of the last. Partial r with p and
@@ -24,7 +24,7 @@ import stats
 from inputs import read_inputs
 from scores import demographic_codes, llm_scores
 
-SAMPLES = {"analysis": None, "baseline on or before the note": "baseline_first"}
+SAMPLES = {"analysis": None, "baseline before the note": "baseline_first"}
 STEPS = {"own baseline": [], "+ symptoms": config.SYMPTOMS, "+ traits": config.SYMPTOMS + config.TRAITS,
          "+ demographics": config.SYMPTOMS + config.TRAITS + config.DEMOGRAPHICS}
 
@@ -54,7 +54,7 @@ def build(sample: pd.DataFrame, tables: dict[str, pd.DataFrame]) -> pd.DataFrame
     people = people.set_index("person")
     codes = demographic_codes(people)
     people = people.drop(columns=codes.columns, errors="ignore").join(codes)
-    people["baseline_first"] = people["day_baseline"] <= people["note_day"]
+    people["baseline_first"] = people["day_baseline"] < people["note_day"]
     llm = llm_scores(tables["llm_items"], tables["llm_global"])
     llm = llm[llm["version"] == config.PRIMARY_VERSION]
     llm = llm.merge(people[["visit"]].reset_index(), on=["person", "visit"])    # the index note only

@@ -45,7 +45,7 @@ def test_runs_on_the_synthetic_folder(synthetic_folder, tmp_path, monkeypatch):
     n = table.groupby(["sample", "questionnaire", "wave"])["n"].nunique()
     assert (n == 1).all()                                                   # one set of rows for every step
     size = table.groupby("sample")["n"].max()
-    assert size["baseline on or before the note"] <= size["analysis"]
+    assert size["baseline before the note"] <= size["analysis"]
 
 
 def test_an_outcome_nobody_answered_gets_n_0(synthetic_folder, tmp_path, monkeypatch):
@@ -61,14 +61,14 @@ def test_an_outcome_nobody_answered_gets_n_0(synthetic_folder, tmp_path, monkeyp
     assert (table.loc[table["questionnaire"] == "phq9", "n"] > 0).all()
 
 
-def test_the_subgroup_is_baseline_on_or_before_the_note(synthetic_folder, tmp_path, monkeypatch):
+def test_the_subgroup_is_baseline_on_a_day_before_the_note(synthetic_folder, tmp_path, monkeypatch):
     monkeypatch.setattr("sys.argv", ["01_build_sample.py", str(synthetic_folder), str(tmp_path / "01")])
     first.main()
     sample = pd.read_csv(tmp_path / "01" / "sample.csv", dtype={"person": str, "visit": str},
                          keep_default_na=False, na_values=[""])
     tables = step.read_inputs(synthetic_folder, ["participants", "llm_items", "llm_global"])
     analysis = sample[sample["analysis"]].copy()
-    analysis["note_day"] = analysis["day_baseline"] + [-1 if i % 3 else 1 for i in range(len(analysis))]   # a third first
+    analysis["note_day"] = analysis["day_baseline"] + [(1, 0, -1)[i % 3] for i in range(len(analysis))]   # before, same day, after
     table = step.build(analysis, tables)
     cell = lambda name: table[(table["sample"] == name) & (table["questionnaire"] == "phq9")
                               & (table["wave"] == "week6") & (table["covariates"] == "own baseline")]["n"].item()
@@ -81,7 +81,7 @@ def test_the_subgroup_is_baseline_on_or_before_the_note(synthetic_folder, tmp_pa
     columns = people.drop(columns=codes.columns, errors="ignore").join(codes)
     complete = columns[step.covariates("phq9", "+ demographics") + ["phq9_total_week6"]].notna().all(axis=1)
     complete &= score.reindex(people.index).notna()
-    first_baseline = people["day_baseline"] <= people["note_day"]
+    first_baseline = people["day_baseline"] < people["note_day"]
     assert cell("analysis") == int(complete.sum())
-    assert cell("baseline on or before the note") == int((complete & first_baseline).sum())
-    assert 0 < cell("baseline on or before the note") < cell("analysis")
+    assert cell("baseline before the note") == int((complete & first_baseline).sum())
+    assert 0 < cell("baseline before the note") < cell("analysis")
