@@ -78,6 +78,16 @@ def bars(ax, x, rows, color, width, label) -> None:
                         ha="center", va="bottom", fontsize=7, color=MUTED)
 
 
+def square(ax, top: float) -> None:
+    """Same scale on x and y, both from 0 to `top`."""
+    ax.set_xlim(0, top)
+    ax.set_ylim(0, top)
+    ax.set_aspect("equal", adjustable="box")
+    locator = MaxNLocator(5, integer=True)
+    ax.xaxis.set_major_locator(locator)
+    ax.yaxis.set_major_locator(locator)
+
+
 def save(fig, data: pd.DataFrame, results: Path, name: str) -> None:
     fig.savefig(results / f"{name}.png", dpi=DPI, bbox_inches="tight")
     plt.close(fig)
@@ -107,7 +117,7 @@ def figure1(prediction: pd.DataFrame, results: Path) -> None:
 
 
 def figure2(bins: pd.DataFrame, concurrent: pd.DataFrame | None, results: Path) -> None:
-    fig, axes = plt.subplots(1, len(QUESTIONNAIRES), figsize=(10, 3.2))
+    fig, axes = plt.subplots(1, len(QUESTIONNAIRES), figsize=(10, 3.4))
     for ax, (q, name) in zip(axes, QUESTIONNAIRES.items()):
         rows = bins[bins["questionnaire"] == q]
         ax.errorbar(rows["self_report"], rows["llm"], yerr=[rows["llm"] - rows["llm_lo"], rows["llm_hi"] - rows["llm"]],
@@ -116,8 +126,7 @@ def figure2(bins: pd.DataFrame, concurrent: pd.DataFrame | None, results: Path) 
         ax.set_title(name)
         ax.set_xlabel("Self-report")
         ax.grid(axis="x", color=GRID, linewidth=0.8)
-        ax.xaxis.set_major_locator(MaxNLocator(5, integer=True))
-        ax.yaxis.set_major_locator(MaxNLocator(5, integer=True))
+        square(ax, 1.05 * max(rows["self_report"].max(), rows["llm_hi"].max()))
         if concurrent is None:
             continue
         r = concurrent[(concurrent["version"] == config.PRIMARY_VERSION) & (concurrent["questionnaire"] == q)
@@ -129,7 +138,8 @@ def figure2(bins: pd.DataFrame, concurrent: pd.DataFrame | None, results: Path) 
                       f"{short(r['hi_adjusted'])}]", TEAL, "bold"),
                      (f"n = {r['n']:.0f}", MUTED, "normal")]
             for i, (text, color, weight) in enumerate(lines):
-                ax.text(0.5, -0.36 - 0.1 * i, text, transform=ax.transAxes, ha="center", va="top", color=color,
+                ax.annotate(text, (0.5, 0), xycoords="axes fraction", xytext=(0, -36 - 11 * i),
+                            textcoords="offset points", ha="center", va="top", color=color,
                         fontweight=weight, fontsize=7.5)
     axes[0].set_ylabel("LLM score")
     fig.tight_layout()
