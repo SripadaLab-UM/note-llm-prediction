@@ -14,7 +14,6 @@ Writes to the output folder:
 import argparse
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 import config
@@ -32,12 +31,8 @@ def column(people: pd.DataFrame, name: str) -> pd.Series:
 
 
 def correlation(score: pd.Series, own: pd.Series, covariates: pd.DataFrame | None = None) -> dict:
-    """stats.partial_r on the complete rows; blank if too few rows for the CI."""
+    """stats.partial_r on the complete rows."""
     frame = pd.concat([score, own] + ([] if covariates is None else [covariates]), axis=1).dropna()
-    design = np.column_stack([np.ones(len(frame)), frame.iloc[:, 2:].to_numpy(float)])
-    k = np.linalg.matrix_rank(design) - 1 if len(frame) else 0      # covariates that vary, as in stats.partial_r
-    if len(frame) <= 3 + k:
-        return dict(n=len(frame), r=np.nan, lo=np.nan, hi=np.nan, p=np.nan)
     result = stats.partial_r(frame.iloc[:, 1].to_numpy(float), frame.iloc[:, 0].to_numpy(float),
                              None if covariates is None else frame.iloc[:, 2:].to_numpy(float))
     return {name: result[name] for name in ("n", "r", "lo", "hi", "p")}

@@ -16,8 +16,15 @@ import config
 
 def _design(covariates, n):
     """Intercept plus the covariate columns (none if `covariates` is None)."""
-    columns = [np.ones(n)] if covariates is None else [np.ones(n), np.asarray(covariates, float).reshape(n, -1)]
-    return np.column_stack(columns)
+    if covariates is None:
+        return np.ones((n, 1))
+    covariates = np.asarray(covariates, float)
+    return np.column_stack([np.ones(n), covariates[:, None] if covariates.ndim == 1 else covariates])
+
+
+def _rank(Z):
+    """Number of independent covariate columns in a design with intercept (0 for no rows)."""
+    return np.linalg.matrix_rank(Z) - 1 if len(Z) else 0
 
 
 def fisher_ci(r, n, k):
@@ -27,12 +34,13 @@ def fisher_ci(r, n, k):
 
 
 def partial_r(y, x, covariates=None):
-    """Partial correlation of x and y given the covariates: the correlation of their residuals after OLS on the
-    covariates (plain r if there are none). p from t = r sqrt(df / (1 - r^2)), df = n - 2 - k, where k is the
-    number of independent covariate columns."""
+    """Partial r of x and y given the covariates (correlation of OLS residuals; plain r without covariates), with
+    p (df = n - 2 - k) and Fisher 95% CI; k = independent covariate columns. Blank if n <= k + 3."""
     n = len(y)
     Z = _design(covariates, n)
-    k = np.linalg.matrix_rank(Z) - 1
+    k = _rank(Z)
+    if n <= k + 3:
+        return dict(r=np.nan, p=np.nan, lo=np.nan, hi=np.nan, n=n)
     rx, ry = sm.OLS(x, Z).fit().resid, sm.OLS(y, Z).fit().resid
     r = float(np.corrcoef(rx, ry)[0, 1])
     df = n - 2 - k
@@ -42,8 +50,10 @@ def partial_r(y, x, covariates=None):
 
 
 def delta_r2(y, x, covariates=None):
-    """R^2 of OLS of y on the covariates, without and with x, on the same rows."""
+    """R^2 of OLS of y on the covariates, without and with x, on the same rows; blank where partial_r is."""
     Z = _design(covariates, len(y))
+    if len(y) <= _rank(Z) + 3:
+        return dict(r2_without=np.nan, r2_with=np.nan, delta_r2=np.nan)
     without = sm.OLS(y, Z).fit().rsquared
     with_x = sm.OLS(y, np.column_stack([Z, x])).fit().rsquared
     return dict(r2_without=float(without), r2_with=float(with_x), delta_r2=float(with_x - without))
