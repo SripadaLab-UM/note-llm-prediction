@@ -18,6 +18,8 @@ No data are included. The code reads a folder of CSV files described in [docs/da
 | [06_concurrent_validity.py](06_concurrent_validity.py) | language-model scores against the baseline self-report |
 | [07_prediction.py](07_prediction.py) | language-model scores and later self-report, beyond baseline |
 | [09_ambient.py](09_ambient.py) | results by note type (ambient AI documentation or not) |
+| [10_figures.py](10_figures.py) | figures, the values each plots, and summary tables |
+| [results/](results) | figures and tables from the study data |
 | [synthetic/make_synthetic.py](synthetic/make_synthetic.py) | made-up input folder |
 | [tests/](tests) | tests |
 
@@ -39,11 +41,41 @@ python 05_table1.py synthetic/data outputs outputs
 python 06_concurrent_validity.py synthetic/data outputs outputs
 python 07_prediction.py synthetic/data outputs outputs
 python 09_ambient.py synthetic/data outputs outputs
+python 10_figures.py outputs outputs/results
 ```
 
 ```bash
 pytest -q
 ```
+
+## Results
+
+From the study data. Each figure's plotted values are in `results/<figure>_data.csv`; participant characteristics and agreement are in [results/tables.md](results/tables.md).
+
+---
+### Prediction of follow-up self-report beyond all baseline measures
+
+![Figure 1](results/figure1.png)
+
+---
+### Concurrent validity of LLM ratings
+
+![Figure 2](results/figure2.png)
+
+---
+### Agreement with baseline self-report across note versions
+
+![Figure 3](results/figure3.png)
+
+---
+### LLM scores and prediction of later suicidal ideation
+
+![Figure 4](results/figure4.png)
+
+---
+### Results by note type: ambient AI documentation or traditional
+
+![eFigure 1](results/efigure1.png)
 
 ## License
 
