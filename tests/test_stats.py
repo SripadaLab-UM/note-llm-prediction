@@ -46,6 +46,19 @@ def test_partial_r_ignores_an_empty_covariate(data):
     assert stats.partial_r(y, x, absent) == pytest.approx(stats.partial_r(y, x, covariates))
 
 
+def test_too_few_rows_for_the_interval_give_blanks(data):
+    y, x, covariates = data
+    assert np.isfinite(stats.partial_r(y[:4], x[:4])["r"])                  # n = k + 4
+    assert np.isnan(stats.partial_r(y[:3], x[:3])["r"]) and stats.partial_r(y[:3], x[:3])["n"] == 3
+    assert np.isnan(stats.partial_r(y[:0], x[:0])["r"])
+    k = covariates.shape[1]
+    assert np.isnan(stats.partial_r(y[:k + 3], x[:k + 3], covariates[:k + 3])["r"])
+    constant = np.ones((5, 2))                                              # covariates that never vary count 0
+    assert np.isfinite(stats.partial_r(y[:5], x[:5], constant)["r"])
+    assert np.isnan(stats.delta_r2(y[:3], x[:3])["delta_r2"])
+    assert np.isfinite(stats.delta_r2(y[:4], x[:4])["delta_r2"])
+
+
 def test_delta_r2_matches_least_squares(data):
     y, x, covariates = data
     result = stats.delta_r2(y, x, covariates)

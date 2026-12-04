@@ -41,12 +41,8 @@ def covariates(questionnaire: str, step: str) -> list[str]:
 
 
 def fit(frame: pd.DataFrame, columns: list[str]) -> dict:
-    """Partial r of score and outcome given the columns, and the R^2 change; blank if too few rows."""
+    """Partial r of score and outcome given the columns, and the R^2 change."""
     Z = frame[columns].to_numpy(float)
-    k = np.linalg.matrix_rank(np.column_stack([np.ones(len(frame)), Z])) - 1 if len(frame) else 0
-    if len(frame) <= 3 + k:
-        return dict(n=len(frame), r=np.nan, lo=np.nan, hi=np.nan, p=np.nan, r2_without=np.nan, r2_with=np.nan,
-                    delta_r2=np.nan)
     y, x = frame["outcome"].to_numpy(float), frame["score"].to_numpy(float)
     result = stats.partial_r(y, x, Z)
     return {**{name: result[name] for name in ("n", "r", "lo", "hi", "p")}, **stats.delta_r2(y, x, Z)}
