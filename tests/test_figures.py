@@ -4,6 +4,7 @@
 import importlib
 
 import pandas as pd
+import pytest
 
 import config
 
@@ -19,8 +20,9 @@ def _outputs(folder):
     pd.DataFrame([dict(version=v, questionnaire=q, score="item sum", **est,
                        **{f"{k}_adjusted": val for k, val in est.items()})
                   for v in step.VERSIONS for q in QUESTIONNAIRES]).to_csv(folder / "concurrent.csv", index=False)
-    pd.DataFrame([dict(questionnaire=q, decile=d, n=10, self_report=d, llm=d / 2, llm_lo=d / 2 - 1,
-                       llm_hi=d / 2 + 1) for q in QUESTIONNAIRES for d in range(1, 11)]).to_csv(
+    pd.DataFrame([dict(questionnaire=q, bin=d, n=10, self_report=d, llm=d / 2, llm_lo=d / 2 - 1,
+                       llm_hi=d / 2 + 1, fit_intercept=0, fit_slope=0.5,
+                       fit_x_mean=5.5, fit_x_ss=82.5, fit_residual_sd=1) for q in QUESTIONNAIRES for d in range(1, 11)]).to_csv(
         folder / "concurrent_bins.csv", index=False)
     pd.DataFrame([dict(group=g, wave=w, n=300, events=40, auc_without=0.7, auc_with=0.75, gain=0.05, lo=0.01,
                        hi=0.09, p=0.02) for g in ("all", "no ideation at baseline") for w in step.WAVES]).to_csv(
@@ -42,3 +44,20 @@ def test_each_figure_and_its_data(tmp_path, monkeypatch):
     tables = (results / "tables.md").read_text()
     assert "PHQ-9 | 100 | 0.30 [0.10, 0.50]" in tables
     assert config.PRIMARY_VERSION in step.VERSIONS
+
+
+def test_bins_keep_ties_together_and_carry_the_fit(monkeypatch):
+    step06 = importlib.import_module("06_concurrent_validity")
+    own = pd.Series([8.0] * 40 + list(range(9, 69)), index=[f"p{i}" for i in range(100)])
+    llm = 2 + 0.5 * own
+    people = pd.DataFrame({"visit": "v", "x_baseline": own})
+    scores = pd.DataFrame({"person": own.index, "visit": "v", "version": config.PRIMARY_VERSION,
+                           "questionnaire": "phq9", "item_sum": llm.to_numpy()})
+    monkeypatch.setattr(step06, "prepare", lambda sample, tables: (people, scores))
+    monkeypatch.setattr(step06, "column", lambda frame, name: frame["x_baseline"])
+    monkeypatch.setattr(step06.schema, "QUESTIONNAIRES", ["phq9"])
+    bins = step06.bins(None, None)
+    assert bins["bin"].is_unique and (bins["self_report"] == 8).sum() == 1      # the 40 tied people: one bin
+    assert bins["n"].sum() == 100
+    assert bins["fit_slope"].iloc[0] == pytest.approx(0.5) and bins["fit_intercept"].iloc[0] == pytest.approx(2)
+    assert bins["fit_x_mean"].iloc[0] == pytest.approx(own.mean()) and bins["fit_residual_sd"].iloc[0] == pytest.approx(0)

@@ -5,14 +5,16 @@
 
 Analysis sample. For each note version and questionnaire, the five-model item sum (and, at config.PRIMARY_VERSION,
 the global rating) against the same questionnaire's baseline score: Pearson r on complete pairs, and the partial r
-controlling config.DEMOGRAPHICS on rows complete for every covariate. 95% CIs by Fisher z. For Figure 2, deciles
-of the baseline score at config.PRIMARY_VERSION (ties split in sample order): mean baseline score, and mean item sum
-with 95% CI (mean +/- 1.96 SE).
+controlling config.DEMOGRAPHICS on rows complete for every covariate. 95% CIs by Fisher z. For Figure 2, up to ten
+quantile bins of the baseline score at config.PRIMARY_VERSION (tied scores share a bin): mean baseline score, mean
+item sum with 95% CI (mean +/- 1.96 SE), and the least-squares line of the item sum on the baseline score with what
+its 95% confidence band needs (mean and sum of squares of the baseline score, residual SD).
 
 Writes to the output folder:
     concurrent.csv       version, questionnaire, score, n, r, lo, hi, p, n_adjusted, r_adjusted, lo_adjusted,
                          hi_adjusted, p_adjusted
-    concurrent_bins.csv  questionnaire, decile, n, self_report, llm, llm_lo, llm_hi
+    concurrent_bins.csv  questionnaire, bin, n, self_report, llm, llm_lo, llm_hi, fit_intercept, fit_slope,
+                         fit_x_mean, fit_x_ss, fit_residual_sd
 """
 import argparse
 from pathlib import Path
@@ -28,6 +30,7 @@ from scores import demographic_codes, llm_scores
 
 SCORES = {"item_sum": "item sum", "global": "global rating"}
 DECILES = 10
+FIT = ["fit_intercept", "fit_slope", "fit_x_mean", "fit_x_ss", "fit_residual_sd"]
 
 
 def column(people: pd.DataFrame, name: str) -> pd.Series:
@@ -72,7 +75,8 @@ def build(sample: pd.DataFrame, tables: dict[str, pd.DataFrame]) -> pd.DataFrame
 
 
 def bins(sample: pd.DataFrame, tables: dict[str, pd.DataFrame]) -> pd.DataFrame:
-    """Decile rows per questionnaire at config.PRIMARY_VERSION."""
+    """Up to DECILES bins of the baseline self-report per questionnaire at config.PRIMARY_VERSION, tied scores in one
+    bin, with the least-squares line of the score on the self-report."""
     people, llm = prepare(sample, tables)
     llm = llm[llm["version"] == config.PRIMARY_VERSION]
     rows = []
@@ -80,15 +84,22 @@ def bins(sample: pd.DataFrame, tables: dict[str, pd.DataFrame]) -> pd.DataFrame:
         score = llm[llm["questionnaire"] == questionnaire].set_index("person")["item_sum"].reindex(people.index)
         pairs = pd.DataFrame({"own": column(people, f"{config.OWN_BASELINE[questionnaire]}_baseline"),
                               "llm": score}).dropna()
-        if len(pairs) < DECILES:
+        if len(pairs) < DECILES or pairs["own"].nunique() < 2:
             continue
-        pairs["decile"] = pd.qcut(pairs["own"].rank(method="first"), DECILES, labels=False) + 1
-        for decile, group in pairs.groupby("decile"):
+        pairs["bin"] = pd.qcut(pairs["own"], DECILES, labels=False, duplicates="drop") + 1
+        slope, intercept = np.polyfit(pairs["own"], pairs["llm"], 1)
+        fit = dict(fit_intercept=intercept, fit_slope=slope, fit_x_mean=pairs["own"].mean(),
+                   fit_x_ss=((pairs["own"] - pairs["own"].mean()) ** 2).sum(),
+                   fit_residual_sd=np.sqrt(((pairs["llm"] - intercept - slope * pairs["own"]) ** 2).sum()
+                                           / (len(pairs) - 2)))
+        for number, group in pairs.groupby("bin"):
             half = 1.96 * group["llm"].std() / np.sqrt(len(group))
-            rows.append(dict(questionnaire=questionnaire, decile=int(decile), n=len(group),
+            rows.append(dict(questionnaire=questionnaire, bin=int(number), n=len(group),
                              self_report=group["own"].mean(), llm=group["llm"].mean(),
-                             llm_lo=group["llm"].mean() - half, llm_hi=group["llm"].mean() + half))
-    return pd.DataFrame(rows, columns=["questionnaire", "decile", "n", "self_report", "llm", "llm_lo", "llm_hi"])
+                             llm_lo=group["llm"].mean() - half, llm_hi=group["llm"].mean() + half,
+                             **fit))
+    return pd.DataFrame(rows, columns=["questionnaire", "bin", "n", "self_report", "llm", "llm_lo", "llm_hi",
+                                       *FIT])
 
 
 def main() -> None:

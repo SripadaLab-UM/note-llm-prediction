@@ -7,7 +7,7 @@ Reads the CSV files steps 05-09 wrote to the outputs folder; a figure whose inpu
 
 Writes to the results folder:
     figure1.png, figure1_data.csv   prediction beyond baseline (step 07)
-    figure2.png, figure2_data.csv   LLM score by decile of the baseline self-report (step 06)
+    figure2.png, figure2_data.csv   LLM score by bin of the baseline self-report (step 06)
     figure3.png, figure3_data.csv   agreement with the baseline self-report by note version (step 06)
     figure4.png, figure4_data.csv   prediction of later suicidal ideation (step 08)
     efigure1.png, efigure1_data.csv results by note type (step 09)
@@ -23,6 +23,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 from matplotlib.ticker import MaxNLocator  # noqa: E402
 import pandas as pd  # noqa: E402
+from scipy import stats  # noqa: E402
 
 import config  # noqa: E402
 
@@ -88,6 +89,17 @@ def square(ax, top: float) -> None:
     ax.yaxis.set_major_locator(locator)
 
 
+def fit_line(ax, rows: pd.DataFrame) -> None:
+    """The least-squares line across the binned self-report range, with the 95% confidence band of the mean."""
+    fit, n = rows.iloc[0], rows["n"].sum()
+    x = np.linspace(rows["self_report"].min(), rows["self_report"].max(), 50)
+    y = fit["fit_intercept"] + fit["fit_slope"] * x
+    half = (stats.t.ppf(0.975, n - 2) * fit["fit_residual_sd"]
+            * np.sqrt(1 / n + (x - fit["fit_x_mean"]) ** 2 / fit["fit_x_ss"]))
+    ax.fill_between(x, y - half, y + half, color=TEXT, alpha=0.12, linewidth=0, zorder=1)
+    ax.plot(x, y, color=TEXT, linewidth=1.2, zorder=2)
+
+
 def save(fig, data: pd.DataFrame, results: Path, name: str) -> None:
     fig.savefig(results / f"{name}.png", dpi=DPI, bbox_inches="tight")
     plt.close(fig)
@@ -120,6 +132,7 @@ def figure2(bins: pd.DataFrame, concurrent: pd.DataFrame | None, results: Path) 
     fig, axes = plt.subplots(1, len(QUESTIONNAIRES), figsize=(10, 3.4))
     for ax, (q, name) in zip(axes, QUESTIONNAIRES.items()):
         rows = bins[bins["questionnaire"] == q]
+        fit_line(ax, rows)
         ax.errorbar(rows["self_report"], rows["llm"], yerr=[rows["llm"] - rows["llm_lo"], rows["llm_hi"] - rows["llm"]],
                     fmt="o", color=TEAL, ecolor=TEAL, elinewidth=1, capsize=0, markersize=4.5,
                     markeredgecolor="white", markeredgewidth=0.8, zorder=3)
