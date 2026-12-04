@@ -3,10 +3,8 @@
 
     python 09_ambient.py <input folder> <step 01 output folder> <output folder>
 
-Analysis sample with a known note type. For each questionnaire, the five-model item sum at config.PRIMARY_VERSION.
-Agreement: partial r with the baseline self-report given config.DEMOGRAPHICS, in ambient AI and in traditional
-notes. Interaction, at each of config.OUTCOME_WAVES: OLS of the later self-report on the score, note type and
-score x note type, given the own baseline + config.DEMOGRAPHICS; self-report and score as z-scores.
+Ambient AI vs. traditional notes: agreement with baseline self-report in each, and the score x note type
+interaction on later self-report.
 
 Writes to the output folder:
     ambient_agreement.csv    questionnaire, note_type, n, r, lo, hi, p
