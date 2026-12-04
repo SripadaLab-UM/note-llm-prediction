@@ -61,10 +61,13 @@ def delta_r2(y, x, covariates=None):
 
 def interaction(y, x, group, covariates=None):
     """OLS of y on the covariates, x, group (0/1) and x * group: the x * group coefficient with 95% CI and p. Blank
-    if x * group adds nothing to the other columns (one group only) or n is not above their rank + 1."""
+    if any value is not finite, x * group adds nothing to the other columns (one group only) or n is not above their
+    rank + 1."""
     y, x, group = (np.asarray(values, float) for values in (y, x, group))
     n = len(y)
     X = np.column_stack([_design(covariates, n), x, group, x * group])
+    if not (np.isfinite(X).all() and np.isfinite(y).all()):
+        return dict(coef=np.nan, lo=np.nan, hi=np.nan, p=np.nan, n=n)
     rank = np.linalg.matrix_rank(X)
     if rank == np.linalg.matrix_rank(X[:, :-1]) or n <= rank + 1:
         return dict(coef=np.nan, lo=np.nan, hi=np.nan, p=np.nan, n=n)

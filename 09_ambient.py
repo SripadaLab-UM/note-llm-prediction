@@ -3,14 +3,13 @@
 
     python 09_ambient.py <input folder> <step 01 output folder> <output folder>
 
-Analysis sample with a known note type. For each questionnaire, the five-model item sum at config.PRIMARY_VERSION,
-separately in ambient AI and traditional notes: partial r with the baseline self-report given config.DEMOGRAPHICS,
-and with the self-report at each of config.OUTCOME_WAVES given the own baseline + config.DEMOGRAPHICS. Interaction:
-OLS of the later self-report on the score, note type and score x note type, given the own baseline +
-config.DEMOGRAPHICS; self-report and score as z-scores. Each wave on one set of rows.
+Analysis sample with a known note type. For each questionnaire, the five-model item sum at config.PRIMARY_VERSION.
+Agreement: partial r with the baseline self-report given config.DEMOGRAPHICS, in ambient AI and in traditional
+notes. Interaction, at each of config.OUTCOME_WAVES: OLS of the later self-report on the score, note type and
+score x note type, given the own baseline + config.DEMOGRAPHICS; self-report and score as z-scores.
 
 Writes to the output folder:
-    ambient.csv              questionnaire, wave (baseline, week6, week18), note_type, n, r, lo, hi, p
+    ambient_agreement.csv    questionnaire, note_type, n, r, lo, hi, p
     ambient_interaction.csv  questionnaire, wave, n, n_ambient, coef (score x ambient), lo, hi, p
 """
 import argparse
@@ -29,9 +28,10 @@ NOTE_TYPES = {"ambient AI": 1.0, "traditional": 0.0}
 
 
 def z(values: pd.Series) -> np.ndarray:
-    """z-scores."""
+    """z-scores; zeros if the values do not vary."""
     values = values.to_numpy(float)
-    return (values - values.mean()) / values.std(ddof=1)
+    spread = values.std(ddof=1) if len(values) > 1 else 0.0
+    return (values - values.mean()) / spread if spread > 0 else np.zeros(len(values))
 
 
 def partial(frame: pd.DataFrame, outcome: str, covariates: list[str]) -> dict:
@@ -42,7 +42,7 @@ def partial(frame: pd.DataFrame, outcome: str, covariates: list[str]) -> dict:
 
 
 def build(sample: pd.DataFrame, tables: dict[str, pd.DataFrame]) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Rows by note type, and the interaction rows."""
+    """Agreement rows by note type, and the interaction rows."""
     people = sample[sample["analysis"]].merge(tables["participants"], on="person", how="left", validate="one_to_one")
     people = people.set_index("person")
     codes = demographic_codes(people)
@@ -51,26 +51,25 @@ def build(sample: pd.DataFrame, tables: dict[str, pd.DataFrame]) -> tuple[pd.Dat
     llm = llm_scores(tables["llm_items"], tables["llm_global"])
     llm = llm[llm["version"] == config.PRIMARY_VERSION]
     llm = llm.merge(people[["visit"]].reset_index(), on=["person", "visit"])    # the index note only
-    by_type, interactions = [], []
+    agreement, interactions = [], []
     for questionnaire in schema.QUESTIONNAIRES:
         own = f"{config.OWN_BASELINE[questionnaire]}_baseline"
         score = llm[llm["questionnaire"] == questionnaire].set_index("person")["item_sum"]
         frame = people.assign(score=score.reindex(people.index))
-        for wave in ["baseline", *config.OUTCOME_WAVES]:
+        rows = frame.reindex(columns=["score", own, "ambient", *config.DEMOGRAPHICS]).astype(float).dropna()
+        for note_type, flag in NOTE_TYPES.items():
+            agreement.append(dict(questionnaire=questionnaire, note_type=note_type,
+                                  **partial(rows[rows["ambient"] == flag], own, config.DEMOGRAPHICS)))
+        for wave in config.OUTCOME_WAVES:
             outcome = f"{config.OWN_BASELINE[questionnaire]}_{wave}"
-            covariates = config.DEMOGRAPHICS if wave == "baseline" else [own, *config.DEMOGRAPHICS]
-            rows = frame.reindex(columns=["score", outcome, "ambient", *covariates]).astype(float).dropna()
-            for note_type, flag in NOTE_TYPES.items():
-                by_type.append(dict(questionnaire=questionnaire, wave=wave, note_type=note_type,
-                                    **partial(rows[rows["ambient"] == flag], outcome, covariates)))
-            if wave == "baseline":
-                continue
+            rows = frame.reindex(columns=["score", outcome, own, "ambient", *config.DEMOGRAPHICS]).astype(float)
+            rows = rows.dropna()
             Z = np.column_stack([z(rows[own]), rows[config.DEMOGRAPHICS].to_numpy(float)])
             result = stats.interaction(z(rows[outcome]), z(rows["score"]), rows["ambient"].to_numpy(float), Z)
             interactions.append(dict(questionnaire=questionnaire, wave=wave, n=len(rows),
                                      n_ambient=int(rows["ambient"].sum()),
                                      **{k: result[k] for k in ("coef", "lo", "hi", "p")}))
-    return pd.DataFrame(by_type), pd.DataFrame(interactions)
+    return pd.DataFrame(agreement), pd.DataFrame(interactions)
 
 
 def main() -> None:
@@ -82,11 +81,11 @@ def main() -> None:
     tables = read_inputs(a.inputs, ["participants", "llm_items", "llm_global"])
     sample = pd.read_csv(a.step01 / "sample.csv", dtype={"person": str, "visit": str}, keep_default_na=False,
                          na_values=[""])
-    by_type, interactions = build(sample, tables)
+    agreement, interactions = build(sample, tables)
     a.outputs.mkdir(parents=True, exist_ok=True)
-    by_type.to_csv(a.outputs / "ambient.csv", index=False)
+    agreement.to_csv(a.outputs / "ambient_agreement.csv", index=False)
     interactions.to_csv(a.outputs / "ambient_interaction.csv", index=False)
-    print(by_type.round(3).to_string(index=False))
+    print(agreement.round(3).to_string(index=False))
     print(interactions.round(3).to_string(index=False))
 
 
