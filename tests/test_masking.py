@@ -1,0 +1,118 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+import importlib
+import json
+
+import pandas as pd
+import pytest
+
+import config
+import llm
+import masking
+from inputs import InputError, read_inputs
+
+step02 = importlib.import_module("02_mask_notes")
+step03 = importlib.import_module("03_deidentify")
+first = importlib.import_module("01_build_sample")
+
+
+def reply(*pieces, before=""):
+    return json.dumps({"removals": [{"before": before, "text": p} for p in pieces]})
+
+
+def test_regex_version_removes_the_number_after_a_name():
+    assert masking.regex_version("PHQ-9: 14 today, GAD-7 score of 12 (moderate)") == \
+        "PHQ-9: [score removed] today, GAD-7 score of [score removed])"
+
+
+def test_rules_version_removes_results_and_keeps_guides_and_history():
+    text = ("PHQ-9 Total 14 (moderate). Little interest or pleasure in doing things: Several days. "
+            "Scoring: 0-4 minimal, 5-9 mild, 10-14 moderate. Started sertraline 50 mg 3 weeks ago.")
+    out = masking.rules_version(text)
+    assert "14 (moderate)" not in out and "Several days" not in out
+    assert "0-4 minimal, 5-9 mild, 10-14 moderate" in out and "sertraline 50 mg 3 weeks ago" in out
+
+
+def test_use_reply_statuses():
+    text = "Mood low. PHQ-9 score 18 today. Sleep poor."
+    assert masking.use_reply(text, reply("18", before="PHQ-9 score")) == (
+        "Mood low. PHQ-9 score [score removed] today. Sleep poor.", "ok")
+    assert masking.use_reply(text, reply("18", "not in the note at all", before="PHQ-9 score"))[1] == "some not found"
+    assert masking.use_reply(text, reply("not in the note at all")) == (None, "none found")
+    for bad in ("", None, float("nan"), pd.NA, "not json", json.dumps({"other": []}), "[1, 2]"):
+        assert masking.use_reply(text, bad) == (None, "unusable")
+    assert masking.use_reply(text, reply()) == (text, "ok")
+
+
+def test_unusable_scores_reply_falls_back_to_the_rules_applied_twice():
+    raw = "PHQ-9 score of 14/27. Feels down."
+    rules_twice = masking.rules_version(masking.rules_version(raw))
+    assert masking.llm_rules_version(raw, "not json") == (rules_twice, "unusable")
+
+
+def test_unusable_assessment_reply_removes_whole_conclusion_blocks():
+    text = "Reports poor sleep. Assessment: depressive symptoms improving, continue therapy."
+    out, status = masking.no_assessment_version(text, "")
+    assert status == "unusable" and "improving" not in out and "Reports poor sleep." in out
+    kept, _ = masking.no_assessment_version(text, reply())
+    assert "improving" in kept
+
+
+def test_assessment_pass_never_removes_a_questionnaire_name():
+    text = "Plan: recheck PHQ-9 next visit."
+    out, status = masking.no_assessment_version(text, reply("recheck PHQ-9 next visit", before="Plan:"))
+    assert status == "ok" and "PHQ-9" in out and "[removed]" in out
+
+
+def test_remove_identifiers_longest_first_whole_words():
+    out = masking.remove_identifiers("Dr. Jane Smith saw Janet and Jane; seen 3/4.", ["Jane", "Jane Smith", "3/4", "."])
+    assert out == "Dr. [REDACTED] saw Janet and [REDACTED]; seen [REDACTED]."
+
+
+@pytest.fixture(scope="module")
+def notes_and_replies(synthetic_folder, tmp_path_factory):
+    tables = read_inputs(synthetic_folder)
+    sample, index_notes, _ = first.build(tables)
+    index_notes = index_notes[index_notes["person"].isin(sample.loc[sample["eligible"], "person"])]
+    return index_notes, tables["mask_replies"], tables["deid_spans"]
+
+
+def test_step02_uses_stored_replies_whose_prompts_match(notes_and_replies):
+    index_notes, stored, _ = notes_and_replies
+    versions, counts, called = step02.build(index_notes, stored)
+    assert called.empty
+    assert set(versions["version"]) == {"raw", "regex", "rules", "llm_rules", "no_assessment"}
+    assert len(versions) == 5 * len(index_notes)
+    assert counts.groupby("pass")["n"].sum().eq(len(index_notes)).all()
+
+
+def test_step02_stops_on_a_changed_prompt_or_a_missing_reply(notes_and_replies, monkeypatch):
+    index_notes, stored, _ = notes_and_replies
+    changed = stored.copy()
+    changed.loc[changed.index[0], "prompt_sha256"] = "0" * 64
+    first_person = changed.loc[changed.index[0], "person"]
+    if first_person in set(index_notes["person"]):
+        with pytest.raises(InputError, match="another prompt"):
+            step02.build(index_notes, changed)
+    without = stored[stored["person"] != index_notes["person"].iloc[0]]
+    with pytest.raises(InputError, match="no 'scores' reply for 1 notes"):
+        step02.build(index_notes, without)
+    asked = []
+    monkeypatch.setattr(llm, "chat", lambda model, messages, effort, fmt=None: asked.append(model) or reply())
+    versions, _, called = step02.build(index_notes, without, call=True)
+    assert asked == [config.MASK_MODEL] * 2 and list(called["pass"]) == ["scores", "assessment"]
+    assert called["prompt_sha256"].iloc[0] == llm.sha256(masking.scores_prompt(index_notes["text"].iloc[0]))
+    assert len(versions) == 5 * len(index_notes)
+
+
+def test_step03_removes_identifiers_from_two_versions(notes_and_replies):
+    index_notes, stored, spans = notes_and_replies
+    versions, _, _ = step02.build(index_notes, stored)
+    rated, counts = step03.build(versions, spans)
+    assert list(rated["version"].unique()) == ["raw", "regex", "rules", "llm_rules", "llm_rules_deid",
+                                               "no_assessment_deid"]
+    wide = rated.pivot(index=["person", "visit"], columns="version", values="text")
+    with_spans = spans.set_index(["person", "visit"]).index.intersection(wide.index)
+    assert (wide.loc[with_spans, "llm_rules_deid"] != wide.loc[with_spans, "llm_rules"]).any()
+    others = wide.index.difference(with_spans)
+    assert (wide.loc[others, "llm_rules_deid"] == wide.loc[others, "llm_rules"]).all()
+    assert set(counts["n"]) == {len(index_notes)}
