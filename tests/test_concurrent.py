@@ -34,7 +34,7 @@ def test_a_model_with_an_unanswered_item_has_no_sum():
     assert np.isnan(by_model[config.RATER_MODELS[0]]) and by_model[config.RATER_MODELS[1]] == 7.0
 
 
-def test_the_five_model_score_needs_every_model():
+def test_the_rater_score_needs_every_model():
     table = scores.llm_scores(_items(), _ratings([]))
     assert table["item_sum"].tolist() == [7.0]
     table = scores.llm_scores(_items(models=config.RATER_MODELS[1:]), _ratings([]))
