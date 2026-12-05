@@ -39,10 +39,12 @@ def chat(model: str, messages: list[dict], effort: str, response_format: dict | 
             reply = _client.chat.completions.create(model=model, messages=messages, **kwargs)
             return reply.choices[0].message.content or ""
         except BadRequestError as error:
-            bad = [k for k in unsupported(error, list(settings)) if k not in _refused.get(model, set())]
+            bad = unsupported(error, [k for k in settings if k in kwargs])   # only settings this call sent
             if not bad:
                 raise
-            print(f"{model}: left out {', '.join(bad)} (not supported)", file=sys.stderr, flush=True)
+            new = [k for k in bad if k not in _refused.get(model, set())]   # another call may have found them
+            if new:
+                print(f"{model}: left out {', '.join(new)} (not supported)", file=sys.stderr, flush=True)
             _refused.setdefault(model, set()).update(bad)
 
 

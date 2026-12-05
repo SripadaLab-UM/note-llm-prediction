@@ -163,6 +163,28 @@ def test_unsupported_settings_only_when_the_error_says_so():
                                    "reasoning_effort=medium", "max_tokens"), names) == []
 
 
+def test_calls_at_once_all_drop_a_setting_the_model_refuses(monkeypatch):
+    import threading
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    from types import SimpleNamespace
+    import openai
+    sent, order = threading.Barrier(8), iter(range(8))
+
+    def create(**kwargs):
+        if "temperature" in kwargs:
+            sent.wait(timeout=5)                                   # every call sends it before any refusal returns
+            time.sleep(0.05 * next(order))                         # refusals come back one after another
+            raise Refusal("Unsupported value: 'temperature' does not support 0 with this model.", "temperature")
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="OK"))])
+    monkeypatch.setattr(openai, "BadRequestError", Refusal)
+    monkeypatch.setattr(llm, "_client", SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create))))
+    monkeypatch.setattr(llm, "_refused", {})
+    with ThreadPoolExecutor(8) as pool:
+        replies = list(pool.map(lambda _: llm.chat("m", [{"role": "user", "content": "x"}], "medium"), range(8)))
+    assert replies == ["OK"] * 8 and llm._refused["m"] == {"temperature"}
+
+
 def test_step04_saves_answers_as_they_come_and_resumes(rated_and_stored, synthetic_folder, tmp_path, monkeypatch):
     import shutil
     import sys
