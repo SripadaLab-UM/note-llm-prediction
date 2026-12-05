@@ -5,7 +5,7 @@
 
 Analysis sample. Outcome: any ideation (PANSI negative total above config.IDEATION_THRESHOLD) at each of
 config.OUTCOME_WAVES. Groups: everyone, predicted from baseline PANSI negative + config.DEMOGRAPHICS; and those
-without ideation at baseline (new onset), from config.DEMOGRAPHICS. Each with and without the five-model PANSI
+without ideation at baseline (new onset), from config.DEMOGRAPHICS. Each with and without the rater-model PANSI
 negative item sum at config.PRIMARY_VERSION, on one set of rows. Cross-validated AUC gain of L2 logistic regression
 with C chosen by inner cross-validation, bootstrap 95% CI and p (stats.auc_gain); likelihood-ratio test of the score
 in unpenalized logistic regression. A cell with too few events or non-events to leave config.INNER_FOLDS of each in
