@@ -6,7 +6,8 @@ MIN_WORDS = 50                   # shorter index notes are left out
 BASELINE_WINDOW_DAYS = 30        # notes within this many days of the baseline survey, in every analysis
 
 ### Language models ###
-RATER_MODELS = ["gpt-4.1-mini", "gpt-4.1", "gpt-5.6-terra", "gpt-6-luna", "gpt-6-sol"]  # oldest to newest
+RATER_MODELS = ["gpt-4.1-mini", "gpt-4.1", "gpt-5.6-terra", "gpt-6-luna", "gpt-6-sol",
+                "gpt-6.2-astra"]  # oldest to newest
 GLOBAL_MODEL = "gpt-5.6-terra"   # overall rating per questionnaire
 MASK_MODEL = "gpt-6.1-sol"       # finds text to mask; not a rater
 
