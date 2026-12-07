@@ -3,9 +3,7 @@
 
     python 10_figures.py <step outputs folder> <results folder> [--points <input folder>]
 
-Reads the CSV files steps 05-09 wrote to the outputs folder; a figure whose inputs are absent is skipped.
-With --points, also writes figure2_points.png (one dot per person) to the outputs folder; it is participant-level and
-never goes in the results folder.
+Reads steps 05-09's outputs, skipping figures without inputs; --points writes figure2_points.png to outputs only.
 
 Writes to the results folder:
     figure1.png, figure1_data.csv   prediction beyond baseline (step 07)
