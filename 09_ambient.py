@@ -3,14 +3,16 @@
 
     python 09_ambient.py <input folder> <step 01 output folder> <output folder>
 
-Ambient AI vs. traditional notes: agreement with baseline self-report in each, and the score x note type
-interaction on later self-report.
+Ambient AI vs. traditional notes: agreement with baseline self-report in each (adjusted for demographics, as step 06),
+and the score x note type interaction on later self-report (adjusted for step 07's full covariate set: own baseline,
+other symptom and trait scales, demographics).
 
 Writes to the output folder:
     ambient_agreement.csv    questionnaire, note_type, n, r, lo, hi, p
     ambient_interaction.csv  questionnaire, wave, n, n_ambient, coef (score x ambient), lo, hi, p
 """
 import argparse
+import importlib
 from pathlib import Path
 
 import numpy as np
@@ -24,6 +26,7 @@ from inputs import read_inputs
 from scores import demographic_codes, llm_scores
 
 NOTE_TYPES = {"ambient AI": 1.0, "traditional": 0.0}
+prediction_covariates = importlib.import_module("07_prediction").covariates
 
 
 def partial(frame: pd.DataFrame, outcome: str, covariates: list[str]) -> dict:
@@ -52,11 +55,11 @@ def build(sample: pd.DataFrame, tables: dict[str, pd.DataFrame]) -> tuple[pd.Dat
         for note_type, flag in NOTE_TYPES.items():
             agreement.append(dict(questionnaire=questionnaire, note_type=note_type,
                                   **partial(rows[rows["ambient"] == flag], own, config.DEMOGRAPHICS)))
+        covariates = prediction_covariates(questionnaire, "+ demographics")     # own baseline first
         for wave in config.OUTCOME_WAVES:
             outcome = f"{config.OWN_BASELINE[questionnaire]}_{wave}"
-            rows = frame.reindex(columns=["score", outcome, own, "ambient", *config.DEMOGRAPHICS]).astype(float)
-            rows = rows.dropna()
-            Z = np.column_stack([zscore(rows[own], ddof=1), rows[config.DEMOGRAPHICS].to_numpy(float)])
+            rows = frame.reindex(columns=["score", outcome, "ambient", *covariates]).astype(float).dropna()
+            Z = np.column_stack([zscore(rows[own], ddof=1), rows[covariates[1:]].to_numpy(float)])
             result = stats.interaction(zscore(rows[outcome], ddof=1), zscore(rows["score"], ddof=1),
                                        rows["ambient"].to_numpy(float), Z)
             interactions.append(dict(questionnaire=questionnaire, wave=wave, n=len(rows),
