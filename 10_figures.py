@@ -199,8 +199,8 @@ def figure3(concurrent: pd.DataFrame, results: Path) -> None:
     fig, (ax, side) = plt.subplots(1, 2, figsize=(10.5, 3.8), width_ratios=(3.2, 1.3))
     primary = list(VERSIONS).index(config.PRIMARY_VERSION)
     ax.axvspan(primary - 0.3, primary + 0.3, color=BAND, zorder=0)
-    ax.text(primary, 0.98, "Primary", transform=ax.get_xaxis_transform(), ha="center", va="top", fontsize=8,
-            color=MUTED)
+    ax.text(primary, 1.01, "Primary", transform=ax.get_xaxis_transform(), ha="center", va="bottom", fontsize=8,
+            color=MUTED, clip_on=False)                     # just above the axes, clear of any interval
     ends = []
     for offset, (q, name) in zip((-0.06, -0.02, 0.02, 0.06), QUESTIONNAIRES.items()):
         rows = data[data["questionnaire"] == q].set_index("version").reindex(list(VERSIONS))

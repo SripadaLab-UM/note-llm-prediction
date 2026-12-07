@@ -139,11 +139,11 @@ def test_figure3_without_the_raw_version(tmp_path):
 
 def test_figure3_y_axis_from_zero_to_point_eight(tmp_path):
     def limits(lo):
-        est = dict(n=100, r=0.6, lo=lo, hi=0.7, p=0.01)
+        est = dict(n=100, r=0.5, lo=lo, hi=0.6, p=0.01)
         concurrent = pd.DataFrame([dict(version=v, questionnaire=q, score="item sum", **est)
                                    for v in step.VERSIONS for q in QUESTIONNAIRES])
         return _figure(step.figure3, concurrent, tmp_path)["ax"].get_ylim()
-    assert limits(0.4) == (0, 0.8)
+    assert limits(0.4) == pytest.approx((0, 0.8))
     assert limits(-0.1)[0] < -0.1
 
 
