@@ -7,8 +7,10 @@ from pathlib import Path
 
 import pandas as pd
 
+import llm
+
 SPAN_COLUMNS = ["person", "visit", "span_order", "text"]   # as deid_spans.csv
-READ_COLUMNS = ["person", "visit", "identifiers"]          # notes the filter has read
+READ_COLUMNS = ["person", "visit", "identifiers", "note_sha256"]  # notes the filter has read
 EXPERT_WEIGHTS = ("mlp1_weight", "mlp1_bias", "mlp2_weight", "mlp2_bias")
 
 _filter = None
@@ -76,24 +78,31 @@ def _read(job: tuple[str, str, str]) -> tuple[str, str, list[str]]:
 
 
 def find_each(notes: pd.DataFrame, checkpoint: Path | None, spans_file: Path, read_file: Path, workers: int = 1,
-              read=None) -> pd.DataFrame:
+              read=None, pool=ProcessPoolExecutor) -> pd.DataFrame:
     """The identifiers in each note (person, visit, text) in the deid_spans.csv format. Each note's identifiers are
-    appended to spans_file and the note to read_file as it is read; notes already in read_file are skipped, so a
-    rerun goes on where a stopped run ended. `read` replaces the filter (tests)."""
+    appended to spans_file, and the note with the SHA-256 of its text to read_file, as it is read; a rerun skips notes
+    read before with the same text. `read` replaces the filter and `pool` the process pool (tests)."""
     for path, columns in ((spans_file, SPAN_COLUMNS), (read_file, READ_COLUMNS)):
         if not path.exists():
             pd.DataFrame(columns=columns).to_csv(path, index=False)
-    done = pd.read_csv(read_file, dtype=str, keep_default_na=False)
-    done = set(zip(done["person"], done["visit"]))
-    jobs = [(p, v, t) for p, v, t in zip(notes["person"], notes["visit"], notes["text"]) if (p, v) not in done]
-    print(f"de-identification: {len(jobs)} notes to read ({len(done)} read before)", flush=True)
+    before = pd.read_csv(read_file, dtype=str, keep_default_na=False).reindex(columns=READ_COLUMNS, fill_value="")
+    known = dict(zip(zip(before["person"], before["visit"]), before["note_sha256"]))
+    jobs = [(p, v, t) for p, v, t in zip(notes["person"], notes["visit"], notes["text"])
+            if known.get((p, v)) != llm.sha256(t)]
+    again = {(p, v) for p, v, _ in jobs}
+    for path, columns in ((spans_file, SPAN_COLUMNS), (read_file, READ_COLUMNS)):   # drop what is read again
+        rows = before if path == read_file else pd.read_csv(path, dtype=str, keep_default_na=False)
+        rows = rows[pd.Series([k not in again for k in zip(rows["person"], rows["visit"])], rows.index, dtype=bool)]
+        rows[columns].to_csv(path, index=False)
+    print(f"de-identification: {len(jobs)} notes to read ({len(notes) - len(jobs)} read before)", flush=True)
     start = time.time()
+    sha = {(p, v): llm.sha256(t) for p, v, t in jobs}
 
     def keep(k: int, person: str, visit: str, found: list[str]) -> None:
         rows = [(person, visit, order, text) for order, text in enumerate(found, 1)]
         pd.DataFrame(rows, columns=SPAN_COLUMNS).to_csv(spans_file, mode="a", header=False, index=False)
-        pd.DataFrame([(person, visit, len(found))], columns=READ_COLUMNS).to_csv(read_file, mode="a", header=False,
-                                                                                index=False)
+        pd.DataFrame([(person, visit, len(found), sha[(person, visit)])], columns=READ_COLUMNS).to_csv(
+            read_file, mode="a", header=False, index=False)
         if k % 50 == 0 or k == len(jobs):
             minutes = (time.time() - start) / 60
             print(f"de-identification: {k}/{len(jobs)} notes, {minutes:.1f} min", flush=True)
@@ -103,11 +112,10 @@ def find_each(notes: pd.DataFrame, checkpoint: Path | None, spans_file: Path, re
             keep(k, person, visit, identifiers(read(text)))
     elif jobs:
         threads = max(1, (os.cpu_count() or 1) // workers)
-        with ProcessPoolExecutor(workers, initializer=_start, initargs=(checkpoint, threads)) as pool:
-            for k, result in enumerate(pool.map(_read, jobs), 1):
+        with pool(workers, initializer=_start, initargs=(checkpoint, threads)) as running:
+            for k, result in enumerate(running.map(_read, jobs), 1):
                 keep(k, *result)
     spans = pd.read_csv(spans_file, dtype=str, keep_default_na=False)
     wanted = set(zip(notes["person"], notes["visit"]))
     spans = spans[pd.Series([k in wanted for k in zip(spans["person"], spans["visit"])], spans.index, dtype=bool)]
-    spans = spans.drop_duplicates(["person", "visit", "span_order"], keep="last")   # a note read again after a stop
     return spans.astype({"span_order": int}).reset_index(drop=True)

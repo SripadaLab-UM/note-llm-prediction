@@ -3,17 +3,8 @@
 
     python 02_mask_notes.py <input folder> <step 01 outputs> <output folder> [--call-model] [--workers N]
 
-Index notes of at least config.MIN_WORDS words:
-    raw            the note as written
-    regex          numbers after a questionnaire name removed
-    rules          every questionnaire's results removed by rules
-    llm_rules      the results config.MASK_MODEL lists in the raw note removed (scores pass), then the rules
-    no_assessment  the conclusions config.MASK_MODEL lists in llm_rules removed (assessment pass), then the
-                   assessment rules; step 03 removes identifiers from this and llm_rules
-
-The model's replies come from mask_replies.csv; each prompt is rebuilt and must match its stored SHA-256. A note
-without a stored reply stops the step, unless --call-model asks config.MASK_MODEL (llm.ask_each); a call that fails
-stops the step after the other replies are saved, and a rerun asks only what is still missing.
+Five versions of each index note (raw, regex, rules, llm_rules, no_assessment), from config.MASK_MODEL's stored
+replies, checked by prompt hash; --call-model asks for missing ones.
 
 Writes to the output folder:
     note_versions.csv        person, visit, version, text

@@ -7,6 +7,7 @@ import pytest
 import config
 import llm
 import prompts
+import schema
 from inputs import InputError, read_inputs
 
 first = importlib.import_module("01_build_sample")
@@ -214,3 +215,24 @@ def test_step04_saves_answers_as_they_come_and_resumes(rated_and_stored, synthet
     mine = counts[counts["model"] != "other models"]
     assert (mine["stored"] == mine["expected"]).all() and mine["called"].sum() == 0
     assert len(pd.read_csv(tmp_path / "out" / "llm_items_called.csv")) == 2
+
+
+def test_step04_complete_tables_hold_stored_and_new_answers(rated_and_stored, monkeypatch):
+    rated, stored, asked = rated_and_stored
+    rows = stored["items"]
+    gone = rows[rows["person"].isin(rated["person"])].index[:2]
+    monkeypatch.setattr(llm, "chat", lambda *args, **kwargs: "Several days")
+    _, called = step04.build(rated, {**stored, "items": rows.drop(gone)}, asked, call_model=True)
+    full = step04.complete("items", rows.drop(gone), called["items"])
+    key = schema.TABLES["llm_items"]["key"]
+    assert list(full.columns) == list(schema.TABLES["llm_items"]["columns"])
+    assert len(full) == len(rows) and not full.duplicated(key).any()
+    assert set(map(tuple, full.loc[full["prompt_sha256"].isin(called["items"]["prompt_sha256"]), key].values)) \
+        >= set(map(tuple, rows.loc[gone, key].values))
+
+
+def test_ask_each_stops_on_an_error_in_the_code():
+    def broken(job):
+        raise KeyError("note")
+    with pytest.raises(KeyError):
+        llm.ask_each([{"a": 1}, {"a": 2}], broken, "test", ["a"])

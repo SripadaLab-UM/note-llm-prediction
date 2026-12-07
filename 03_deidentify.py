@@ -3,16 +3,14 @@
 
     python 03_deidentify.py <input folder> <step 02 outputs> <output folder> [--run-filter <checkpoint>] [--workers N]
 
-The identifiers in deid_spans.csv were found in each raw note by OpenAI Privacy Filter (config.DEID_MODEL); every
-occurrence of each is replaced by [REDACTED] in llm_rules (giving llm_rules_deid) and no_assessment
-(no_assessment_deid). --run-filter reads each raw note with the filter (checkpoint folder; requirements-deid.txt)
-and uses its identifiers instead; a rerun into the same folder reads only the notes not yet read.
+Identifiers OpenAI Privacy Filter found (deid_spans.csv) become [REDACTED] in llm_rules and no_assessment;
+--run-filter finds them again.
 
 Writes to the output folder:
     rated_notes.csv         person, visit, version, text: the six rated versions
     deidentification.csv    per de-identified version: notes with an identifier removed, and notes
     deid_spans_found.csv    with --run-filter: the identifiers, in the deid_spans.csv format
-    deid_notes_read.csv     with --run-filter: person, visit, identifiers: each note read
+    deid_notes_read.csv     with --run-filter: person, visit, identifiers, note_sha256: each note read
 """
 import argparse
 from pathlib import Path

@@ -1,4 +1,5 @@
-# Step 03 --run-filter only, on top of requirements.txt; versions in the analysis environment.
+# Step 03 --run-filter only, on top of requirements.txt; versions in the analysis environment. CPU-only torch.
+--extra-index-url https://download.pytorch.org/whl/cpu
 opf @ git+https://github.com/openai/privacy-filter@f7f00ca7fb869683eb732c010299d901457f19c3
 torch==2.15.0
 tiktoken==0.14.0

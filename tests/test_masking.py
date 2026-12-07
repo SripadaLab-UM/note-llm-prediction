@@ -2,6 +2,9 @@
 import importlib
 import json
 import os
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from types import SimpleNamespace
 
 import pandas as pd
 import pytest
@@ -205,3 +208,46 @@ def test_find_each_without_any_identifiers(tmp_path):
     notes = pd.DataFrame({"person": ["S1"], "visit": ["V1"], "text": ["No names here."]})
     spans = deid.find_each(notes, None, tmp_path / "s.csv", tmp_path / "r.csv", read=lambda text: [])
     assert spans.empty and list(spans.columns) == deid.SPAN_COLUMNS
+
+
+def test_find_each_reads_a_note_again_when_its_text_changed(tmp_path):
+    notes = pd.DataFrame({"person": ["S1", "S2"], "visit": ["V1", "V1"],
+                          "text": ["Seen by Jane Smith.", "Seen by Bob Jones."]})
+    read = lambda text: [Span(n) for n in ("Jane Smith", "Bob Jones", "Amy Lee") if n in text]
+    spans_file, read_file = tmp_path / "spans.csv", tmp_path / "read.csv"
+    deid.find_each(notes, None, spans_file, read_file, read=read)
+    changed = notes.assign(text=["Seen by Amy Lee.", "Seen by Bob Jones."])
+    asked = []
+    spans = deid.find_each(changed, None, spans_file, read_file, read=lambda t: asked.append(t) or read(t))
+    assert asked == ["Seen by Amy Lee."]
+    assert spans.groupby("person")["text"].agg(list).to_dict() == {"S1": ["Amy Lee"], "S2": ["Bob Jones"]}
+    assert len(pd.read_csv(read_file)) == 2
+
+
+def test_find_each_reads_again_notes_listed_without_a_hash(tmp_path):
+    notes = pd.DataFrame({"person": ["S1"], "visit": ["V1"], "text": ["Seen by Jane Smith."]})
+    pd.DataFrame({"person": ["S1"], "visit": ["V1"], "span_order": [1], "text": ["Old Name"]}).to_csv(
+        tmp_path / "s.csv", index=False)
+    pd.DataFrame({"person": ["S1"], "visit": ["V1"], "identifiers": [1]}).to_csv(tmp_path / "r.csv", index=False)
+    spans = deid.find_each(notes, None, tmp_path / "s.csv", tmp_path / "r.csv", read=lambda t: [Span("Jane Smith")])
+    assert spans["text"].tolist() == ["Jane Smith"]
+
+
+class FakeFilter:
+    def redact(self, text):
+        return SimpleNamespace(detected_spans=[Span(w) for w in text.split() if w[:1].isupper()])
+
+
+def test_find_each_through_the_worker_pool(tmp_path, monkeypatch):
+    started = []
+
+    def start(checkpoint, threads):
+        started.append((checkpoint, threads))
+        monkeypatch.setattr(deid, "_filter", FakeFilter())
+    monkeypatch.setattr(deid, "_start", start)
+    notes = pd.DataFrame({"person": ["S1", "S2"], "visit": ["V1", "V2"], "text": ["met Jane today", "no names"]})
+    spans = deid.find_each(notes, Path("ckpt"), tmp_path / "s.csv", tmp_path / "r.csv", workers=2,
+                           pool=ThreadPoolExecutor)
+    assert started and started[0][0] == Path("ckpt")
+    assert spans[["person", "span_order", "text"]].values.tolist() == [["S1", 1, "Jane"]]
+    assert pd.read_csv(tmp_path / "r.csv")["identifiers"].tolist() == [1, 0]

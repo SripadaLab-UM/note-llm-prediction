@@ -3,8 +3,8 @@
 
     python 07_prediction.py <input folder> <step 01 output folder> <output folder>
 
-Partial r of the LLM score with later self-report, given four nested covariate sets (own baseline, + symptoms,
-+ traits, + demographics). Also in the subgroup whose baseline survey came before the note.
+Partial r with later self-report under four nested covariate sets, also where the baseline survey came before
+the note.
 
 Writes to the output folder:
     prediction.csv  sample, questionnaire, wave, covariates, n, r, lo, hi, p, r2_without, r2_with, delta_r2

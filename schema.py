@@ -112,8 +112,8 @@ TABLES = {
             "visit": ("str", "visit code of the rated note, as in notes.csv"),
             "pass": ("str", "'scores' (questionnaire results) or 'assessment' (clinician conclusions)"),
             "model": ("str", "language model that listed the text to remove"),
-            "reply": ("str?", "the model's reply: a JSON object whose 'removals' list holds the text pieces to remove; "
-                              "blank if the call failed or the reply was not valid JSON"),
+            "reply": ("str?", "the model's reply as returned, normally a JSON object whose 'removals' list holds the text "
+                              "pieces to remove; blank if the model returned nothing"),
             "prompt_sha256": ("str", "SHA-256 of the exact prompt text sent"),
         },
     },
