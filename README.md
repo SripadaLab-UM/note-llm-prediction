@@ -9,25 +9,25 @@
 
 <!-- TODO: authors and affiliations -->
 
-Language models read each participant's intake note and answered the PHQ-9, GAD-7, PCL-5 and PANSI one item at a time, as the patient would. We test whether these ratings agree with the patient's own survey, and whether they predict later self-report beyond everything the baseline survey already measured.
+Language models read each participant's intake note and answered the PHQ-9, GAD-7, PCL-5 and the PANSI negative subscale one item at a time, as the patient would. We test whether these ratings agree with the patient's own survey, and whether they predict later self-report beyond the baseline self-report.
 
 ## Key findings
 
 <!-- TODO: fill the numbers from the run of record -->
 - **Agreement.** LLM ratings agree with the baseline self-report: r = [ ] to [ ] across the four questionnaires.
-- **Prediction.** The rating predicts self-report at week 6 beyond baseline symptoms, traits and demographics (partial r = [ ] to [ ]); by week 18 the added information remains only for suicidal ideation.
-- **Suicidal ideation.** Adding the rating raises the AUC for later ideation by [ ], and by [ ] in people without ideation at baseline.
-- **Masked notes.** Ratings come from notes with questionnaire results, clinician conclusions and identifiers removed; [note type result].
+- **Prediction.** The rating predicts self-report at week 6 beyond baseline symptoms, traits and demographics (partial r = [ ] to [ ]); by week 18, [ ].
+- **Suicidal ideation.** Beyond baseline PANSI and demographics, adding the rating raises the AUC for later ideation by [ ], and by [ ] in people without ideation at baseline.
+- **Masked notes.** Ratings come from notes with questionnaire results and identifiers removed. Also removing the clinician's conclusions changes agreement by [ ]; [note type result].
 
 ## How it works
 
 ```mermaid
 flowchart LR
     A[Intake notes] --> B[01 Sample]
-    B --> C[02 Remove questionnaire results<br/>and clinician conclusions]
+    B --> C[02 Remove questionnaire results<br/>and, in one version, clinician conclusions]
     C --> D[03 Remove identifiers<br/>OpenAI Privacy Filter]
     D --> E[04 Six language models<br/>answer every item]
-    E --> F[05-09 Agreement, prediction,<br/>ideation, note type]
+    E --> F[05-09 Characteristics, agreement,<br/>prediction, ideation, note type]
     F --> G[10 Figures and tables]
 ```
 
