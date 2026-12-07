@@ -137,6 +137,27 @@ def test_figure3_without_the_raw_version(tmp_path):
     assert _figure(step.figure3, concurrent, tmp_path)["ax"] is not None
 
 
+def test_figure3_y_axis_from_zero_to_point_eight(tmp_path):
+    def limits(lo):
+        est = dict(n=100, r=0.5, lo=lo, hi=0.6, p=0.01)
+        concurrent = pd.DataFrame([dict(version=v, questionnaire=q, score="item sum", **est)
+                                   for v in step.VERSIONS for q in QUESTIONNAIRES])
+        return _figure(step.figure3, concurrent, tmp_path)["ax"].get_ylim()
+    assert limits(0.4) == pytest.approx((0, 0.8))
+    assert limits(-0.1)[0] < -0.1
+
+
+def test_figure3_band_label_table_rules_and_minus_signs(tmp_path):
+    concurrent = pd.DataFrame([dict(version=v, questionnaire=q, score="item sum", n=100, r=0.6 if v == "raw" else 0.5,
+                                    lo=0.4, hi=0.7, p=0.01) for v in step.VERSIONS for q in QUESTIONNAIRES])
+    fig = _figure(step.figure3, concurrent, tmp_path)["fig"]
+    cells = fig.axes[1].tables[0].get_celld()
+    last = max(row for row, _ in cells)
+    assert {cells[0, c].visible_edges for c in range(4)} == {cells[last, c].visible_edges for c in range(4)} == {"B"}
+    assert cells[1, 3].get_text().get_text() == "\u2212.10"
+    assert "Primary" in [text.get_text() for text in fig.axes[0].texts]
+
+
 def test_figure4_star_on_the_with_score_point_when_it_is_lower(tmp_path):
     ideation = pd.DataFrame([dict(group="all", wave="week6", n=300, events=40, auc_without=0.8, auc_with=0.7,
                                   gain=-0.1, lo=-0.15, hi=-0.05, p=0.01, lrt_p=0.01)])

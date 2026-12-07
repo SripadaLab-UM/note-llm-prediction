@@ -199,6 +199,8 @@ def figure3(concurrent: pd.DataFrame, results: Path) -> None:
     fig, (ax, side) = plt.subplots(1, 2, figsize=(10.5, 3.8), width_ratios=(3.2, 1.3))
     primary = list(VERSIONS).index(config.PRIMARY_VERSION)
     ax.axvspan(primary - 0.3, primary + 0.3, color=BAND, zorder=0)
+    ax.text(primary, 1.01, "Primary", transform=ax.get_xaxis_transform(), ha="center", va="bottom", fontsize=8,
+            color=MUTED, clip_on=False)                     # just above the axes, clear of any interval
     ends = []
     for offset, (q, name) in zip((-0.06, -0.02, 0.02, 0.06), QUESTIONNAIRES.items()):
         rows = data[data["questionnaire"] == q].set_index("version").reindex(list(VERSIONS))
@@ -207,7 +209,8 @@ def figure3(concurrent: pd.DataFrame, results: Path) -> None:
                     ecolor=LINES[q], elinewidth=0.8, capsize=2, marker="o", markersize=3.5, linewidth=1.5, zorder=3)
         if rows["r"].notna().iloc[-1]:
             ends.append((name, rows["r"].iloc[-1], LINES[q]))
-    low, high = ax.get_ylim()
+    low, high = min(ax.get_ylim()[0], 0), max(ax.get_ylim()[1], 0.8)
+    ax.set_ylim(low, high)                                  # 0 to 0.8, wider only if an interval goes past them
     for (name, _, color), y in zip(ends, spread([y for _, y, _ in ends], 0.045 * (high - low))):
         ax.annotate(name, (len(VERSIONS) - 0.8, y), va="center", color=color, fontweight="bold",
                     annotation_clip=False)
@@ -216,18 +219,22 @@ def figure3(concurrent: pd.DataFrame, results: Path) -> None:
     side.axis("off")
     by = data.pivot(index="questionnaire", columns="version", values="r").reindex(columns=["raw",
                                                                                        config.PRIMARY_VERSION])
-    cells = [[name, short(by.loc[q, "raw"]), short(by.loc[q, config.PRIMARY_VERSION]),
-              short(by.loc[q, config.PRIMARY_VERSION] - by.loc[q, "raw"])]
+    cells = [[name, *(short(v).replace("-", "\u2212") for v in (by.loc[q, "raw"], by.loc[q, config.PRIMARY_VERSION],
+                                                            by.loc[q, config.PRIMARY_VERSION] - by.loc[q, "raw"]))]
              for q, name in QUESTIONNAIRES.items() if q in by.index]
     table = side.table(cells or [["", "", "", ""]], colLabels=["", "Raw\nnote", "Primary", "Change"], loc="center", edges="open",
                        cellLoc="right", colWidths=[0.4, 0.2, 0.2, 0.2])
     table.auto_set_font_size(False)
     table.set_fontsize(7.5)
     table.scale(1, 1.6)
+    last = max(row for row, _ in table.get_celld())
     for (row, column), cell in table.get_celld().items():
         cell.set_text_props(fontweight="bold" if row == 0 else "normal")
         if column == 0:
             cell.set_text_props(ha="left")
+        if row in (0, last):                                # rules under the header and below the last row
+            cell.visible_edges = "B"
+            cell.set_linewidth(0.8)
     fig.tight_layout()
     save(fig, data, results, "figure3")
 
