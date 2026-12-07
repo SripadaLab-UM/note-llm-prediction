@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Statistics used by the analysis steps."""
 
+import itertools
+
 import numpy as np
 import statsmodels.api as sm
 from scipy import stats
+from scipy.special import expit
 from sklearn.linear_model import LogisticRegressionCV
 from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import StratifiedGroupKFold, StratifiedKFold
@@ -94,23 +97,37 @@ def interaction(y, x, group, covariates=None):
     return dict(coef=float(fit.params[-1]), lo=float(lo), hi=float(hi), p=float(fit.pvalues[-1]), n=n)
 
 
+def neg_log_loss(model, X, y):
+    """scikit-learn's neg_log_loss for a binary model, without its validation overhead (same clipping)."""
+    p = np.clip(expit(X @ model.coef_.ravel() + model.intercept_), np.finfo(float).eps, 1 - np.finfo(float).eps)
+    return float(np.mean(y * np.log(p) + (1 - y) * np.log(1 - p)))
+
+
 def _logistic(cv):
     """L2 logistic regression on standardized predictors, C chosen by inner cross-validation on log-loss."""
     low, high, count = config.PENALTY_GRID
-    model = LogisticRegressionCV(Cs=np.logspace(low, high, count), cv=cv, scoring="neg_log_loss", max_iter=5000,
+    model = LogisticRegressionCV(Cs=np.logspace(low, high, count), cv=cv, scoring=neg_log_loss, max_iter=5000,
                                  l1_ratios=(0.0,), use_legacy_attributes=False)
     return make_pipeline(StandardScaler(), model)
 
 
-def _fit_predict(X_train, y_train, X_test, groups=None):
-    """Fit on the training rows and return predicted probabilities for the test rows. `groups` keeps the copies of
-    one participant in a bootstrap resample in the same inner fold."""
+def _inner_folds(X, y, groups=None):
+    """Inner folds for choosing C. `groups` keeps the copies of one participant in a bootstrap resample together."""
     if groups is None:
-        cv = StratifiedKFold(config.INNER_FOLDS, shuffle=True, random_state=config.SEED)
-    else:
-        folds = StratifiedGroupKFold(config.INNER_FOLDS, shuffle=True, random_state=config.SEED)
-        cv = list(folds.split(X_train, y_train, groups))
-    return _logistic(cv).fit(X_train, y_train).predict_proba(X_test)[:, 1]
+        return StratifiedKFold(config.INNER_FOLDS, shuffle=True, random_state=config.SEED)
+    folds = StratifiedGroupKFold(config.INNER_FOLDS, shuffle=True, random_state=config.SEED)
+    return list(folds.split(X, y, groups))
+
+
+def _fit_predict(X_train, y_train, X_test, groups=None):
+    """Fit on the training rows and return predicted probabilities for the test rows."""
+    return _logistic(_inner_folds(X_train, y_train, groups)).fit(X_train, y_train).predict_proba(X_test)[:, 1]
+
+
+def chosen_c(X, y):
+    """C that inner cross-validation picks on all rows."""
+    X, y = np.asarray(X, float), np.asarray(y, int)
+    return float(_logistic(_inner_folds(X, y)).fit(X, y)[-1].C_)
 
 
 def cv_auc(X, y, seed, groups=None):
@@ -127,11 +144,18 @@ def cv_auc(X, y, seed, groups=None):
 
 
 def _resample_gain(X0, X1, y, b):
-    """AUC gain on bootstrap resample b of participants, averaged over config.CV_REPEATS splits as in auc_gain."""
-    drawn = np.random.default_rng([config.SEED, b]).integers(0, len(y), len(y))
+    """AUC gain on bootstrap resample b of participants, averaged over config.CV_REPEATS splits as in auc_gain, and
+    the number of redraws: a resample whose folds leave a training set with one outcome class (possible when few
+    participants have the event) is drawn again."""
     seeds = range(config.SEED, config.SEED + config.CV_REPEATS)
-    return float(np.mean([cv_auc(X1[drawn], y[drawn], s, drawn) - cv_auc(X0[drawn], y[drawn], s, drawn)
-                          for s in seeds]))
+    for redraws in itertools.count():
+        drawn = np.random.default_rng([config.SEED, b, redraws]).integers(0, len(y), len(y))
+        try:
+            return float(np.mean([cv_auc(X1[drawn], y[drawn], s, drawn) - cv_auc(X0[drawn], y[drawn], s, drawn)
+                                  for s in seeds])), redraws
+        except ValueError as error:
+            if "class" not in str(error):
+                raise
 
 
 def auc_gain(X0, X1, y):
@@ -139,23 +163,33 @@ def auc_gain(X0, X1, y):
     p of the gain by bootstrapping participants and repeating the cross-validation on each resample."""
     X0, X1, y = np.asarray(X0, float), np.asarray(X1, float), np.asarray(y, int)
     seeds = range(config.SEED, config.SEED + config.CV_REPEATS)
-    without = float(np.mean([cv_auc(X0, y, s) for s in seeds]))
-    with_llm = float(np.mean([cv_auc(X1, y, s) for s in seeds]))
-    gains = np.array(Parallel(n_jobs=config.JOBS)(delayed(_resample_gain)(X0, X1, y, b)
-                                                  for b in range(config.BOOTSTRAP_RESAMPLES)))
+    point = Parallel(n_jobs=config.JOBS)(delayed(cv_auc)(X, y, s) for X in (X0, X1) for s in seeds)
+    without = float(np.mean(point[:config.CV_REPEATS]))
+    with_llm = float(np.mean(point[config.CV_REPEATS:]))
+    results = Parallel(n_jobs=config.JOBS)(delayed(_resample_gain)(X0, X1, y, b)
+                                           for b in range(config.BOOTSTRAP_RESAMPLES))
+    gains = np.array([gain for gain, _ in results])
     lo, hi = np.percentile(gains, [2.5, 97.5])
     p = min(1.0, 2 * (min(np.sum(gains <= 0), np.sum(gains >= 0)) + 1) / (len(gains) + 1))
     return dict(auc_without=without, auc_with=with_llm, gain=with_llm - without, lo=float(lo), hi=float(hi),
-                p=float(p), n=len(y), events=int(y.sum()))
+                p=float(p), n=len(y), events=int(y.sum()), redraws=sum(r for _, r in results))
+
+
+def _independent(X, n):
+    """Intercept plus each column of X that adds to the rank: constant and collinear columns (a category absent from
+    these rows, or two that coincide) are dropped."""
+    keep = np.ones((n, 1))
+    for column in np.asarray(X, float).T:
+        trial = np.column_stack([keep, column])
+        if np.linalg.matrix_rank(trial) > np.linalg.matrix_rank(keep):
+            keep = trial
+    return keep
 
 
 def lrt(X0, X1, y):
-    """Likelihood-ratio test of the columns X1 adds to X0, in unpenalized logistic regression. Constant columns
-    (a category absent from these rows) are dropped. Returns the statistic, its degrees of freedom and p."""
-    def fit(X):
-        X = np.asarray(X, float)
-        return sm.Logit(y, _design(X[:, X.std(axis=0) > 0], len(y))).fit(disp=0)
-    f0, f1 = fit(X0), fit(X1)
+    """Likelihood-ratio test of the columns X1 adds to X0 in unpenalized logistic regression: statistic, df, p.
+    Tests the added coefficients rather than the AUC change (Pepe et al. 2013, Stat Med 32:1467)."""
+    f0, f1 = (sm.Logit(y, _independent(X, len(y))).fit(disp=0) for X in (X0, X1))
     statistic = 2 * (f1.llf - f0.llf)
     df = int(f1.df_model - f0.df_model)
     return dict(statistic=float(statistic), df=df, p=float(stats.chi2.sf(statistic, df)))

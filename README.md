@@ -25,6 +25,7 @@ No data are included. The code reads a folder of CSV files described in [docs/da
 | [05_table1.py](05_table1.py) | participant characteristics and timing |
 | [06_concurrent_validity.py](06_concurrent_validity.py) | language-model scores against the baseline self-report |
 | [07_prediction.py](07_prediction.py) | language-model scores and later self-report, beyond baseline |
+| [08_suicidal_ideation.py](08_suicidal_ideation.py) | language-model score and later suicidal ideation (AUC gain) |
 | [09_ambient.py](09_ambient.py) | results by note type (ambient AI documentation or not) |
 | [10_figures.py](10_figures.py) | figures, the values each plots, and summary tables |
 | [results/](results) | figures and tables from the study data |
@@ -51,9 +52,12 @@ python 04_score_notes.py synthetic/data outputs outputs outputs
 python 05_table1.py synthetic/data outputs outputs
 python 06_concurrent_validity.py synthetic/data outputs outputs
 python 07_prediction.py synthetic/data outputs outputs
+python 08_suicidal_ideation.py synthetic/data outputs outputs
 python 09_ambient.py synthetic/data outputs outputs
 python 10_figures.py outputs outputs/results
 ```
+
+Step 08 takes hours: it reruns the cross-validation on 500 bootstrap resamples per cell. `config.JOBS` sets the number of CPU cores.
 
 Step 03 uses the stored identifiers in `deid_spans.csv`. To find them again with OpenAI Privacy Filter (open weights, run locally):
 

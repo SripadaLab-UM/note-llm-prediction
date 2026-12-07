@@ -7,6 +7,7 @@ from joblib import parallel_backend
 import statsmodels.api as sm
 from scipy import stats as sp
 from sklearn.linear_model import LinearRegression, LogisticRegression
+from sklearn.metrics import get_scorer
 
 import config
 import stats
@@ -71,7 +72,7 @@ def test_lrt_matches_log_likelihoods(data):
     y, x, covariates = data
     event = (y > np.median(y)).astype(int)
     absent = np.zeros((len(y), 1))                       # a category no one in these rows has
-    X0 = np.column_stack([covariates, absent])
+    X0 = np.column_stack([covariates, absent, covariates[:, :1]])     # and a column repeated
     X1 = np.column_stack([X0, x])
     result = stats.lrt(X0, X1, event)
 
@@ -89,7 +90,8 @@ def test_lrt_matches_log_likelihoods(data):
 @pytest.fixture
 def quick(monkeypatch):
     """Fewer splits, folds and resamples so the AUC tests run in seconds."""
-    for name, value in dict(CV_FOLDS=5, CV_REPEATS=2, INNER_FOLDS=3, PENALTY_GRID=(-4, 2, 5), BOOTSTRAP_RESAMPLES=20).items():
+    for name, value in dict(CV_FOLDS=5, CV_REPEATS=2, INNER_FOLDS=3, PENALTY_GRID=(-4, 2, 5), BOOTSTRAP_RESAMPLES=20,
+                       JOBS=1).items():
         monkeypatch.setattr(config, name, value)
 
 
@@ -119,3 +121,30 @@ def test_auc_gain_is_reproducible_on_any_number_of_cores(quick, monkeypatch):
     monkeypatch.setattr(config, "JOBS", 2)
     with parallel_backend("threading"):                         # threads see the patched settings
         assert stats.auc_gain(X0, X1, y) == one
+
+
+def test_neg_log_loss_equals_scikit_learns():
+    rng = np.random.default_rng(0)
+    X = rng.normal(size=(300, 4))
+    y = (X[:, 0] + rng.normal(size=300) > 1).astype(int)
+    for C in (1e-6, 1.0, 1e4):
+        model = LogisticRegression(C=C).fit(X, y)
+        assert stats.neg_log_loss(model, X, y) == get_scorer("neg_log_loss")(model, X, y)
+
+
+def test_chosen_c_is_on_the_grid(quick):
+    _, X1, y = _ideation(signal=1.0, n=300)
+    low, high, count = config.PENALTY_GRID
+    assert np.isclose(np.logspace(low, high, count), stats.chosen_c(X1, y)).any()
+
+
+def test_resamples_with_one_class_in_a_training_fold_are_drawn_again(monkeypatch):
+    for name, value in dict(CV_FOLDS=3, CV_REPEATS=1, INNER_FOLDS=2, PENALTY_GRID=(-2, 2, 3),
+                            BOOTSTRAP_RESAMPLES=20).items():
+        monkeypatch.setattr(config, name, value)
+    rng = np.random.default_rng(3)
+    X0 = rng.normal(size=(60, 2))
+    y = np.zeros(60, int)
+    y[:4] = 1                                                   # four events
+    result = stats.auc_gain(X0, np.column_stack([X0, rng.normal(size=60)]), y)
+    assert result["redraws"] > 0 and np.isfinite([result["lo"], result["hi"], result["p"]]).all()
