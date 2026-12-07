@@ -29,7 +29,7 @@ flowchart TB
         S1["<b>01</b><br/>Index intake notes"] --> S2["<b>02</b><br/>Remove questionnaire results"]
         S2 --> S3["<b>03</b><br/>Remove identifiers"] --> S4["<b>04</b><br/>Six LLMs rate each item"]
     end
-    subgraph analysis [" "]
+    subgraph analysis ["Independent analyses"]
         direction LR
         S5["<b>05</b><br/>Sample characteristics"]
         S6["<b>06</b><br/>Agreement with baseline"]
@@ -40,7 +40,7 @@ flowchart TB
     end
     prep --> analysis --> S10["<b>10</b><br/>Figures and tables"]
     style prep fill:none,stroke:none
-    style analysis fill:none,stroke:none
+    style analysis fill:none,stroke:#999,stroke-dasharray:4 3
 ```
 
 Step 02 removes every score, item answer and severity grade copied from a questionnaire, so a rating cannot simply read the self-report it is tested against. Step 03 removes identifiers with OpenAI Privacy Filter, so the method runs on de-identified text.
