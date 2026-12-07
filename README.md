@@ -1,10 +1,133 @@
-# Note LLM prediction
+# Large Language Model-Scored Clinical Notes to Predict Psychiatric Symptom Change
 
-Code for "Large Language Model-Scored Clinical Notes to Predict Psychiatric Symptom Change" (in preparation).
+<!-- TODO: preprint link, journal link and the Zenodo DOI of the release -->
+[![Preprint](https://img.shields.io/badge/preprint-coming_soon-lightgrey)](#)
+[![Paper](https://img.shields.io/badge/paper-in_preparation-lightgrey)](#)
+[![DOI](https://img.shields.io/badge/DOI-pending-lightgrey)](#)
+[![tests](https://github.com/SripadaLab-UM/note-llm-prediction/actions/workflows/tests.yml/badge.svg)](https://github.com/SripadaLab-UM/note-llm-prediction/actions/workflows/tests.yml)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
 
-No data are included. The code reads a folder of CSV files described in [docs/data.md](docs/data.md).
+<!-- TODO: authors and affiliations -->
 
-## Files
+Language models read each participant's intake note and answered the PHQ-9, GAD-7, PCL-5 and the PANSI negative subscale one item at a time, as the patient would. We test whether these ratings agree with the patient's own survey, and whether they predict later self-report beyond the baseline self-report.
+
+## Key findings
+
+<!-- TODO: fill the numbers from the run of record -->
+- **Agreement.** LLM ratings agree with the baseline self-report: r = [ ] to [ ] across the four questionnaires.
+- **Prediction.** The rating predicts self-report at week 6 beyond baseline symptoms, traits and demographics (partial r = [ ] to [ ]); by week 18, [ ].
+- **Suicidal ideation.** Beyond baseline PANSI and demographics, adding the rating raises the AUC for later ideation by [ ], and by [ ] in people without ideation at baseline.
+- **No copied scores.** Every questionnaire result copied into the note is removed before rating, and so are identifiers. Agreement stays at r = [ ] to [ ] (raw note: [ ] to [ ]).
+- **Note type.** [ambient AI and traditional notes result].
+
+## How it works
+
+```mermaid
+flowchart TB
+    subgraph prep [" "]
+        direction LR
+        S1["<b>01</b><br/>Index intake notes"] --> S2["<b>02</b><br/>Remove questionnaire results"]
+        S2 --> S3["<b>03</b><br/>Remove identifiers"] --> S4["<b>04</b><br/>Six LLMs rate each item"]
+    end
+    subgraph analysis [" "]
+        direction LR
+        S5["<b>05</b><br/>Sample characteristics"]
+        S6["<b>06</b><br/>Agreement with baseline"]
+        S7["<b>07</b><br/>Prediction beyond baseline"]
+        S8["<b>08</b><br/>Later suicidal ideation"]
+        S9["<b>09</b><br/>Ambient vs traditional"]
+        S5 ~~~ S6 ~~~ S7 ~~~ S8 ~~~ S9
+    end
+    prep --> analysis --> S10["<b>10</b><br/>Figures and tables"]
+    style prep fill:none,stroke:none
+    style analysis fill:none,stroke:none
+```
+
+Step 02 removes every score, item answer and severity grade copied from a questionnaire, so a rating cannot simply read the self-report it is tested against. Step 03 removes identifiers with OpenAI Privacy Filter, so the method runs on de-identified text.
+
+Every setting is in [config.py](config.py); the input tables are described in [docs/data.md](docs/data.md). No data are included.
+
+## Results
+
+Figures from the study data. The values each one plots are in `results/<figure>_data.csv`; participant characteristics and agreement are in [results/tables.md](results/tables.md).
+
+---
+### Prediction of later self-report beyond all baseline measures
+
+![Figure 1](results/figure1.png)
+
+---
+### Concurrent validity of LLM ratings
+
+![Figure 2](results/figure2.png)
+
+---
+### Agreement with baseline self-report across note versions
+
+![Figure 3](results/figure3.png)
+
+---
+### LLM scores and prediction of later suicidal ideation
+
+![Figure 4](results/figure4.png)
+
+---
+### Results by note type: ambient AI documentation or traditional
+
+![eFigure 1](results/efigure1.png)
+
+## Reproduce
+
+Python 3.12. The steps run end to end on a made-up input folder:
+
+```bash
+pip install -r requirements.txt
+```
+
+```bash
+python synthetic/make_synthetic.py
+```
+
+```bash
+python 01_build_sample.py synthetic/data outputs
+python 02_mask_notes.py synthetic/data outputs outputs
+python 03_deidentify.py synthetic/data outputs outputs
+python 04_score_notes.py synthetic/data outputs outputs outputs
+python 05_table1.py synthetic/data outputs outputs
+python 06_concurrent_validity.py synthetic/data outputs outputs
+python 07_prediction.py synthetic/data outputs outputs
+python 08_suicidal_ideation.py synthetic/data outputs outputs
+python 09_ambient.py synthetic/data outputs outputs
+python 10_figures.py outputs outputs/results
+```
+
+```bash
+pytest -q
+```
+
+Step 08 takes hours: it reruns the cross-validation on 500 bootstrap resamples per cell. `config.JOBS` sets the number of CPU cores.
+
+<details>
+<summary>Finding identifiers again with OpenAI Privacy Filter</summary>
+
+Step 03 uses the stored identifiers in `deid_spans.csv`. To find them again (open weights, run locally):
+
+```bash
+pip install -r requirements-deid.txt
+```
+
+```bash
+hf download openai/privacy-filter --revision 7ffa9a043d54d1be65afb281eddf0ffbe629385b --include "original/*" --local-dir privacy-filter
+```
+
+```bash
+python 03_deidentify.py synthetic/data outputs outputs --run-filter privacy-filter/original
+```
+
+</details>
+
+<details>
+<summary>Files</summary>
 
 | File | Contents |
 |---|---|
@@ -32,79 +155,20 @@ No data are included. The code reads a folder of CSV files described in [docs/da
 | [synthetic/make_synthetic.py](synthetic/make_synthetic.py) | made-up input folder |
 | [tests/](tests) | tests |
 
-## Running it
+</details>
 
-Python 3.12.
+## Citation
 
-```bash
-pip install -r requirements.txt
+<!-- TODO: replace with the preprint or journal reference -->
+```bibtex
+@article{TODO,
+  title   = {Large Language Model-Scored Clinical Notes to Predict Psychiatric Symptom Change},
+  author  = {TODO},
+  journal = {TODO},
+  year    = {TODO},
+  doi     = {TODO}
+}
 ```
-
-```bash
-python synthetic/make_synthetic.py
-```
-
-```bash
-python 01_build_sample.py synthetic/data outputs
-python 02_mask_notes.py synthetic/data outputs outputs
-python 03_deidentify.py synthetic/data outputs outputs
-python 04_score_notes.py synthetic/data outputs outputs outputs
-python 05_table1.py synthetic/data outputs outputs
-python 06_concurrent_validity.py synthetic/data outputs outputs
-python 07_prediction.py synthetic/data outputs outputs
-python 08_suicidal_ideation.py synthetic/data outputs outputs
-python 09_ambient.py synthetic/data outputs outputs
-python 10_figures.py outputs outputs/results
-```
-
-Step 08 takes hours: it reruns the cross-validation on 500 bootstrap resamples per cell. `config.JOBS` sets the number of CPU cores.
-
-Step 03 uses the stored identifiers in `deid_spans.csv`. To find them again with OpenAI Privacy Filter (open weights, run locally):
-
-```bash
-pip install -r requirements-deid.txt
-```
-
-```bash
-hf download openai/privacy-filter --revision 7ffa9a043d54d1be65afb281eddf0ffbe629385b --include "original/*" --local-dir privacy-filter
-```
-
-```bash
-python 03_deidentify.py synthetic/data outputs outputs --run-filter privacy-filter/original
-```
-
-```bash
-pytest -q
-```
-
-## Results
-
-From the study data. Each figure's plotted values are in `results/<figure>_data.csv`; participant characteristics and agreement are in [results/tables.md](results/tables.md).
-
----
-### Prediction of follow-up self-report beyond all baseline measures
-
-![Figure 1](results/figure1.png)
-
----
-### Concurrent validity of LLM ratings
-
-![Figure 2](results/figure2.png)
-
----
-### Agreement with baseline self-report across note versions
-
-![Figure 3](results/figure3.png)
-
----
-### LLM scores and prediction of later suicidal ideation
-
-![Figure 4](results/figure4.png)
-
----
-### Results by note type: ambient AI documentation or traditional
-
-![eFigure 1](results/efigure1.png)
 
 ## License
 
