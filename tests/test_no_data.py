@@ -8,7 +8,7 @@ from conftest import ROOT
 # Same file types as .gitignore.
 DATA_ENDINGS = (".csv", ".tsv", ".txt", ".pkl", ".pickle", ".parquet", ".feather", ".json", ".jsonl", ".xlsx",
                 ".xls", ".sav", ".dta", ".rds", ".rdata", ".npy", ".npz", ".gz", ".zip", ".ipynb")
-ALLOWED = {"requirements.txt", "LICENSE"}
+ALLOWED = {"requirements.txt", "requirements-deid.txt", "LICENSE"}
 
 
 def test_no_data_files_tracked():

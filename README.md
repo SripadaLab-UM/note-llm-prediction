@@ -13,7 +13,15 @@ No data are included. The code reads a folder of CSV files described in [docs/da
 | [inputs.py](inputs.py) | reads and checks the input folder |
 | [stats.py](stats.py) | statistics used by the steps |
 | [scores.py](scores.py) | language-model questionnaire scores and demographic covariates |
+| [instruments.py](instruments.py) | the rated questionnaires: instructions, answer options, items |
+| [masking.py](masking.py) | rules and prompts that remove questionnaire results and clinician conclusions |
+| [prompts.py](prompts.py) | rating prompts: one item per call, and one overall rating per questionnaire |
+| [llm.py](llm.py) | language-model calls and answer checks |
+| [deid.py](deid.py) | identifiers found by OpenAI Privacy Filter |
 | [01_build_sample.py](01_build_sample.py) | index notes, inclusion rules, survey scores |
+| [02_mask_notes.py](02_mask_notes.py) | note versions without questionnaire results or clinician conclusions |
+| [03_deidentify.py](03_deidentify.py) | identifiers removed; the six rated note versions |
+| [04_score_notes.py](04_score_notes.py) | language-model answers to each item, and overall ratings, checked against their prompts |
 | [05_table1.py](05_table1.py) | participant characteristics and timing |
 | [06_concurrent_validity.py](06_concurrent_validity.py) | language-model scores against the baseline self-report |
 | [07_prediction.py](07_prediction.py) | language-model scores and later self-report, beyond baseline |
@@ -37,11 +45,28 @@ python synthetic/make_synthetic.py
 
 ```bash
 python 01_build_sample.py synthetic/data outputs
+python 02_mask_notes.py synthetic/data outputs outputs
+python 03_deidentify.py synthetic/data outputs outputs
+python 04_score_notes.py synthetic/data outputs outputs outputs
 python 05_table1.py synthetic/data outputs outputs
 python 06_concurrent_validity.py synthetic/data outputs outputs
 python 07_prediction.py synthetic/data outputs outputs
 python 09_ambient.py synthetic/data outputs outputs
 python 10_figures.py outputs outputs/results
+```
+
+Step 03 uses the stored identifiers in `deid_spans.csv`. To find them again with OpenAI Privacy Filter (open weights, run locally):
+
+```bash
+pip install -r requirements-deid.txt
+```
+
+```bash
+hf download openai/privacy-filter --revision 7ffa9a043d54d1be65afb281eddf0ffbe629385b --include "original/*" --local-dir privacy-filter
+```
+
+```bash
+python 03_deidentify.py synthetic/data outputs outputs --run-filter privacy-filter/original
 ```
 
 ```bash

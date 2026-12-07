@@ -10,10 +10,15 @@ RATER_MODELS = ["gpt-4.1-mini", "gpt-4.1", "gpt-5.6-terra", "gpt-6-luna", "gpt-6
                 "gpt-6.2-astra"]  # oldest to newest
 GLOBAL_MODEL = "gpt-5.6-terra"   # overall rating per questionnaire
 MASK_MODEL = "gpt-6.1-sol"       # finds text to mask; not a rater
+MASK_EFFORT = "low"              # reasoning effort of the masking calls
+DEID_MODEL = "openai/privacy-filter"  # finds identifiers; code github.com/openai/privacy-filter at f7f00ca
 
 ### Rating ###
 PRIMARY_VERSION = "llm_rules_deid"  # note version for the main results
-ANSWER_ATTEMPTS = 5              # tries per item to get a valid answer option
+ANSWER_ATTEMPTS = 5              # tries per prompt to get a valid answer
+RATE_EFFORT = "medium"           # reasoning effort of the rating calls
+CALL_RETRIES = 3                 # retries of a call that fails (no reply), each after a longer wait
+RETRY_WAIT = 30                  # seconds before the first retry; doubles each time
 
 ### Covariates (schema.MEASURES names and demographic codes built from participants.csv) ###
 OWN_BASELINE = {"phq9": "phq9_total", "gad7": "gad7_total", "pcl5": "pcl5_total", "pansi_neg": "pansi_neg_total"}

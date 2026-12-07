@@ -6,10 +6,12 @@
 
 Nothing here comes from study data. Symptom levels are drawn for each made-up person and drive the survey
 scores, the note text and the model answers, so the analysis steps find relations of a plausible size.
-`prompt_sha256` holds a hash of a placeholder, not of a real prompt.
+`prompt_sha256` is the hash of the prompt the code builds, except for answers about notes the analysis leaves out,
+where it hashes a placeholder.
 """
 import argparse
 import hashlib
+import importlib
 import json
 import sys
 from pathlib import Path
@@ -19,8 +21,17 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import config  # noqa: E402
+import llm  # noqa: E402
+import instruments  # noqa: E402
+import masking  # noqa: E402
+import prompts  # noqa: E402
 import schema  # noqa: E402
 
+first_step = importlib.import_module("01_build_sample")
+mask_step = importlib.import_module("02_mask_notes")
+deid_step = importlib.import_module("03_deidentify")
+
+LABELS = {q: {float(v): label for v, label in spec["options"]} for q, spec in instruments.QUESTIONNAIRES.items()}
 ITEMS = {"phq9": (9, 0, 3), "gad7": (7, 0, 3), "pcl5": (20, 0, 4), "pansi_neg": (8, 1, 5)}
 GENDERS = ["Female", "Male", "Non-binary", "Prefer not to answer"]
 RACES = ["White", "Asian", "Black or African American", "White; Asian", "Other"]
@@ -107,6 +118,7 @@ def make(people: int, seed: int) -> dict[str, pd.DataFrame]:
     surveys = pd.DataFrame(surveys)
 
     ### Stored model outputs ###
+    index = first_step.join_notes(first_step.index_visits(notes, participants)).set_index("person")["text"]
     items, globals_, replies, spans = [], [], [], []
     for i, p in enumerate(persons):
         visit = str(100000 + 3 * i)        # the index visit written above
@@ -123,7 +135,7 @@ def make(people: int, seed: int) -> dict[str, pd.DataFrame]:
                         else:
                             v = lo + (hi - lo) * (0.35 + 0.18 * signal * level[i] + rng.normal(0, 0.18))
                             value = float(np.clip(round(v), lo, hi))
-                            answer = f"option {int(value)}"
+                            answer = LABELS[questionnaire][value]
                         items.append(dict(person=p, visit=visit, version=version, model=model, questionnaire=questionnaire,
                                           item=item, answer=answer, value=value,
                                           prompt_sha256=sha("item", p, version, questionnaire, item)))
@@ -135,20 +147,44 @@ def make(people: int, seed: int) -> dict[str, pd.DataFrame]:
                                      questionnaire=questionnaire,
                                      value=float(np.clip(round(total), n_items * lo, n_items * hi)),
                                      prompt_sha256=sha("global", p, version, questionnaire)))
-        replies.append(dict(person=p, visit=visit, pass_="scores", model=config.MASK_MODEL,
-                            reply=json.dumps({"removals": [{"text": "PHQ-9 score today"}]})
-                            if rng.random() > 0.02 else "not json", prompt_sha256=sha("mask", p, "scores")))
-        replies.append(dict(person=p, visit=visit, pass_="assessment", model=config.MASK_MODEL,
-                            reply=json.dumps({"removals": [{"text": "No acute safety concerns voiced today."}]}),
-                            prompt_sha256=sha("mask", p, "assessment")))
+        raw = index.get(p, "")
+        scores = json.dumps({"removals": [{"text": "PHQ-9 score today"}]}) if rng.random() > 0.02 else "not json"
+        assessment = json.dumps({"removals": [{"text": "No acute safety concerns voiced today."}]})
+        replies.append(dict(person=p, visit=visit, pass_="scores", model=config.MASK_MODEL, reply=scores,
+                            prompt_sha256=llm.sha256(masking.scores_prompt(raw))))
+        llm_rules = masking.llm_rules_version(raw, scores)[0]
+        replies.append(dict(person=p, visit=visit, pass_="assessment", model=config.MASK_MODEL, reply=assessment,
+                            prompt_sha256=llm.sha256(masking.assessment_prompt(llm_rules))))
         if rng.random() < 0.3:
-            spans.append(dict(person=p, visit=visit, span_order=1, label="private_date", text="today"))
-    mask_replies = pd.DataFrame(replies).rename(columns={"pass_": "pass"})
+            spans.append(dict(person=p, visit=visit, span_order=1, text="today"))
+    globals_ = pd.DataFrame(globals_)
+    globals_ = globals_[globals_["version"] == config.PRIMARY_VERSION].reset_index(drop=True)  # rated once per note
+    tables = {"participants": participants, "notes": notes, "surveys": surveys,
+              "llm_items": pd.DataFrame(items), "llm_global": globals_,
+              "mask_replies": pd.DataFrame(replies).rename(columns={"pass_": "pass"}),
+              "deid_spans": pd.DataFrame(spans, columns=list(schema.TABLES["deid_spans"]["columns"]))}
+    hash_rated_prompts(tables)
+    return tables
 
-    return {"participants": participants, "notes": notes, "surveys": surveys,
-            "llm_items": pd.DataFrame(items), "llm_global": pd.DataFrame(globals_),
-            "mask_replies": mask_replies,
-            "deid_spans": pd.DataFrame(spans, columns=list(schema.TABLES["deid_spans"]["columns"]))}
+
+def hash_rated_prompts(tables: dict[str, pd.DataFrame]) -> None:
+    """Replace the placeholder hashes of answers about rated notes with the hashes of the prompts the code builds."""
+    sample, index_notes, _ = first_step.build(tables)
+    index_notes = index_notes[index_notes["person"].isin(sample.loc[sample["eligible"], "person"])]
+    versions, _, _ = mask_step.build(index_notes, tables["mask_replies"])
+    rated, _ = deid_step.build(versions, tables["deid_spans"])
+    notes = rated.set_index(["person", "visit", "version"])["text"]
+    for table, prompt_of in (("llm_items", lambda r, t: prompts.item_prompt(r.questionnaire, r.item, t)),
+                             ("llm_global", lambda r, t: prompts.global_prompt(r.questionnaire, t))):
+        frame = tables[table]
+        done = {}
+        for i, row in zip(frame.index, frame.itertuples()):
+            note = notes.get((row.person, row.visit, row.version))
+            if note is not None:
+                k = (row.person, row.visit, row.version, row.questionnaire, getattr(row, "item", 0))
+                if k not in done:
+                    done[k] = llm.sha256(prompt_of(row, note))
+                frame.at[i, "prompt_sha256"] = done[k]
 
 
 def main() -> None:

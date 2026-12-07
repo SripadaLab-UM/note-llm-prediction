@@ -90,19 +90,18 @@ One row: visit and masking pass. Key: `person`, `visit`, `pass`.
 | `visit` | text | visit code of the rated note, as in notes.csv |
 | `pass` | text | 'scores' (questionnaire results) or 'assessment' (clinician conclusions) |
 | `model` | text | language model that listed the text to remove |
-| `reply` | text, may be blank | the model's reply as returned, normally a JSON object whose 'removals' list holds the text pieces to remove; blank if the call failed |
+| `reply` | text, may be blank | the model's reply: a JSON object whose 'removals' list holds the text pieces to remove; blank if the call failed or the reply was not valid JSON |
 | `prompt_sha256` | text | SHA-256 of the exact prompt text sent |
 
 ## `deid_spans.csv`
 
-One row: identifier found in a note; a note with none has no rows. Key: `person`, `visit`, `span_order`.
+One row: identifier OpenAI Privacy Filter found in a raw note (step 03 `--run-filter` finds them again); a note with none has no rows. Key: `person`, `visit`, `span_order`.
 
 | Column | Type | Description |
 |---|---|---|
 | `person` | text | pseudonymous participant code |
 | `visit` | text | visit code of the rated note, as in notes.csv |
 | `span_order` | whole number | order of the identifier in the note, starting at 1 |
-| `label` | text | kind of identifier the de-identification model reported |
 | `text` | text | the identifier text, removed from every masked version |
 
 ## Survey measures
@@ -144,5 +143,5 @@ One row: identifier found in a note; a note with none has no rows. Key: `person`
 | `regex` | questionnaire scores found by one regular expression |
 | `rules` | questionnaire results found by the masking rules |
 | `llm_rules` | questionnaire results listed by the masking model, then the masking rules |
-| `llm_rules_deid` | as `llm_rules`, plus identifiers found by the de-identification model |
+| `llm_rules_deid` | as `llm_rules`, plus identifiers found by OpenAI Privacy Filter |
 | `no_assessment_deid` | as `llm_rules_deid`, plus clinician conclusions (risk ratings, impressions, diagnoses) |
