@@ -2,6 +2,7 @@
 """Language-model calls: OpenAI Chat Completions, temperature 0, seed 0. The endpoint and key come from the openai
 package's own settings (OPENAI_BASE_URL, OPENAI_API_KEY)."""
 import hashlib
+import json
 import re
 import sys
 import threading
@@ -68,9 +69,10 @@ def retryable(error: Exception) -> bool:
 
 
 def call_error(error: Exception) -> bool:
-    """Whether an error came from the call (the API, the network or the system) rather than from this code."""
+    """Whether an error came from the call (the API, the network, the system or a reply that is not JSON) rather
+    than from this code."""
     import openai
-    return isinstance(error, (openai.OpenAIError, OSError))
+    return isinstance(error, (openai.OpenAIError, OSError, json.JSONDecodeError))
 
 
 def lab_messages(prompt: str) -> list[dict]:
@@ -141,15 +143,21 @@ def ask_each(jobs: list[dict], answer, name: str, columns: list[str], workers: i
 
     if save is not None and not save.exists():
         pd.DataFrame(columns=columns).to_csv(save, index=False)
+    bug = None
     with ThreadPoolExecutor(workers) as pool:
         futures = [pool.submit(one, job) for job in jobs]
         for k, future in enumerate(as_completed(futures), 1):
+            if future.cancelled():
+                continue
             try:
                 row = future.result()
             except Exception as error:
-                if not call_error(error):   # a bug, not a failed call: stop here and show it
-                    pool.shutdown(cancel_futures=True)
-                    raise
+                if not call_error(error):   # a bug, not a failed call: start no more, keep what is running, then stop
+                    if bug is None:
+                        bug = error
+                        for waiting in futures:
+                            waiting.cancel()
+                    continue
                 failed[type(error).__name__] += 1
             else:
                 out.append(row)
@@ -160,4 +168,6 @@ def ask_each(jobs: list[dict], answer, name: str, columns: list[str], workers: i
                 report()
     if jobs:
         report(final=True)
+    if bug is not None:
+        raise bug
     return out

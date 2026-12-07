@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import importlib
+import json
+import threading
+import time
 
 import pandas as pd
 import pytest
@@ -237,3 +240,25 @@ def test_ask_each_stops_on_an_error_in_the_code():
         raise KeyError("note")
     with pytest.raises(KeyError):
         llm.ask_each([{"a": 1}, {"a": 2}], broken, "test", ["a"])
+
+
+def test_ask_each_counts_a_reply_that_is_not_json_as_a_failed_call():
+    def garbled(job):
+        raise json.JSONDecodeError("Expecting value", "<html>", 0)
+    assert llm.ask_each([{"a": 1}, {"a": 2}], garbled, "test", ["a"]) == []
+
+
+def test_ask_each_saves_answers_in_flight_before_stopping_on_a_bug(tmp_path):
+    running = threading.Event()
+
+    def answer(job):
+        if job["a"] == 1:
+            running.wait(5)   # fail only once the other call is under way
+            raise KeyError("note")
+        running.set()
+        time.sleep(0.3)
+        return job
+    save = tmp_path / "called.csv"
+    with pytest.raises(KeyError):
+        llm.ask_each([{"a": 1}, {"a": 2}], answer, "test", ["a"], workers=2, save=save)
+    assert pd.read_csv(save)["a"].tolist() == [2]

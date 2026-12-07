@@ -77,6 +77,13 @@ def _read(job: tuple[str, str, str]) -> tuple[str, str, list[str]]:
     return person, visit, identifiers(_filter.redact(text).detected_spans)
 
 
+def replace_csv(rows: pd.DataFrame, path: Path) -> None:
+    """Write rows to path in one step: a stop leaves either the old file or the new one, never part of it."""
+    part = path.with_name(path.name + ".part")
+    rows.to_csv(part, index=False)
+    os.replace(part, path)
+
+
 def find_each(notes: pd.DataFrame, checkpoint: Path | None, spans_file: Path, read_file: Path, workers: int = 1,
               read=None, pool=ProcessPoolExecutor) -> pd.DataFrame:
     """The identifiers in each note (person, visit, text) in the deid_spans.csv format. Each note's identifiers are
@@ -90,10 +97,12 @@ def find_each(notes: pd.DataFrame, checkpoint: Path | None, spans_file: Path, re
     jobs = [(p, v, t) for p, v, t in zip(notes["person"], notes["visit"], notes["text"])
             if known.get((p, v)) != llm.sha256(t)]
     again = {(p, v) for p, v, _ in jobs}
-    for path, columns in ((spans_file, SPAN_COLUMNS), (read_file, READ_COLUMNS)):   # drop what is read again
-        rows = before if path == read_file else pd.read_csv(path, dtype=str, keep_default_na=False)
-        rows = rows[pd.Series([k not in again for k in zip(rows["person"], rows["visit"])], rows.index, dtype=bool)]
-        rows[columns].to_csv(path, index=False)
+    if jobs:   # drop what is read again; read_file first, so a stop between the two only means more to read
+        for path, columns in ((read_file, READ_COLUMNS), (spans_file, SPAN_COLUMNS)):
+            rows = before if path == read_file else pd.read_csv(path, dtype=str, keep_default_na=False)
+            rows = rows[pd.Series([k not in again for k in zip(rows["person"], rows["visit"])], rows.index,
+                                  dtype=bool)]
+            replace_csv(rows[columns], path)
     print(f"de-identification: {len(jobs)} notes to read ({len(notes) - len(jobs)} read before)", flush=True)
     start = time.time()
     sha = {(p, v): llm.sha256(t) for p, v, t in jobs}

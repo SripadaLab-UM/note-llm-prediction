@@ -251,3 +251,18 @@ def test_find_each_through_the_worker_pool(tmp_path, monkeypatch):
     assert started and started[0][0] == Path("ckpt")
     assert spans[["person", "span_order", "text"]].values.tolist() == [["S1", 1, "Jane"]]
     assert pd.read_csv(tmp_path / "r.csv")["identifiers"].tolist() == [1, 0]
+
+
+def test_replace_csv_keeps_the_old_file_if_writing_stops(tmp_path, monkeypatch):
+    path = tmp_path / "spans.csv"
+    path.write_text("person,visit,span_order,text\nS1,V1,1,Jane Smith\n")
+    real = pd.DataFrame.to_csv
+
+    def stop(self, target, *args, **kwargs):
+        Path(target).write_text("person,vis")
+        raise KeyboardInterrupt
+    monkeypatch.setattr(pd.DataFrame, "to_csv", stop)
+    with pytest.raises(KeyboardInterrupt):
+        deid.replace_csv(pd.DataFrame({"person": [], "visit": []}), path)
+    monkeypatch.setattr(pd.DataFrame, "to_csv", real)
+    assert path.read_text() == "person,visit,span_order,text\nS1,V1,1,Jane Smith\n"
