@@ -17,19 +17,33 @@ Language models read each participant's intake note and answered the PHQ-9, GAD-
 - **Agreement.** LLM ratings agree with the baseline self-report: r = [ ] to [ ] across the four questionnaires.
 - **Prediction.** The rating predicts self-report at week 6 beyond baseline symptoms, traits and demographics (partial r = [ ] to [ ]); by week 18, [ ].
 - **Suicidal ideation.** Beyond baseline PANSI and demographics, adding the rating raises the AUC for later ideation by [ ], and by [ ] in people without ideation at baseline.
-- **Masked notes.** Ratings come from notes with questionnaire results and identifiers removed. Also removing the clinician's conclusions changes agreement by [ ]; [note type result].
+- **No copied scores.** Every questionnaire result copied into the note is removed before rating, and so are identifiers. Agreement stays at r = [ ] to [ ] (raw note: [ ] to [ ]).
+- **Note type.** [ambient AI and traditional notes result].
 
 ## How it works
 
 ```mermaid
-flowchart LR
-    A[Intake notes] --> B[01 Sample]
-    B --> C[02 Remove questionnaire results<br/>and, in one version, clinician conclusions]
-    C --> D[03 Remove identifiers<br/>OpenAI Privacy Filter]
-    D --> E[04 Six language models<br/>answer every item]
-    E --> F[05-09 Characteristics, agreement,<br/>prediction, ideation, note type]
-    F --> G[10 Figures and tables]
+flowchart TB
+    subgraph prep [" "]
+        direction LR
+        S1["<b>01</b><br/>Index intake notes"] --> S2["<b>02</b><br/>Remove questionnaire results"]
+        S2 --> S3["<b>03</b><br/>Remove identifiers"] --> S4["<b>04</b><br/>Six LLMs rate each item"]
+    end
+    subgraph analysis [" "]
+        direction LR
+        S5["<b>05</b><br/>Sample characteristics"]
+        S6["<b>06</b><br/>Agreement with baseline"]
+        S7["<b>07</b><br/>Prediction beyond baseline"]
+        S8["<b>08</b><br/>Later suicidal ideation"]
+        S9["<b>09</b><br/>Ambient vs traditional"]
+        S5 ~~~ S6 ~~~ S7 ~~~ S8 ~~~ S9
+    end
+    prep --> analysis --> S10["<b>10</b><br/>Figures and tables"]
+    style prep fill:none,stroke:none
+    style analysis fill:none,stroke:none
 ```
+
+Step 02 removes every score, item answer and severity grade copied from a questionnaire, so a rating cannot simply read the self-report it is tested against. Step 03 removes identifiers with OpenAI Privacy Filter, so the method runs on de-identified text.
 
 Every setting is in [config.py](config.py); the input tables are described in [docs/data.md](docs/data.md). No data are included.
 
