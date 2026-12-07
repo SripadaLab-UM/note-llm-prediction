@@ -3,15 +3,13 @@
 
     python 10_figures.py <step outputs folder> <results folder> [--points <input folder>]
 
-Reads the CSV files steps 05-09 wrote to the outputs folder; a figure whose inputs are absent is skipped.
-With --points, also writes figure2_points.png (one dot per person) to the outputs folder; it is participant-level and
-never goes in the results folder.
+Reads steps 05-09's outputs, skipping figures without inputs; --points writes figure2_points.png to outputs only.
 
 Writes to the results folder:
     figure1.png, figure1_data.csv   prediction beyond baseline (step 07)
     figure2.png, figure2_data.csv   LLM score by bin of the baseline self-report (step 06)
     figure3.png, figure3_data.csv   agreement with the baseline self-report by note version (step 06)
-    figure4.png, figure4_data.csv   prediction of later suicidal ideation (step 08)
+    figure4.png, figure4_data.csv   prediction of later suicidal ideation (step 08); * likelihood-ratio p < .05
     efigure1.png, efigure1_data.csv results by note type (step 09)
     tables.md                       participant summary (step 05) and agreement at the primary version (step 06)
 """
@@ -253,7 +251,7 @@ def figure4(ideation: pd.DataFrame, results: Path) -> None:
     ax.scatter(data["auc_with"], y, s=36, color=BLUE, zorder=3, label="With LLM rating added")
     for i, row in data.iterrows():
         with_right = not row["auc_with"] < row["auc_without"]
-        star = "*" if pd.notna(row["p"]) and row["p"] < 0.05 else ""
+        star = "*" if pd.notna(row["lrt_p"]) and row["lrt_p"] < 0.05 else ""
         for value, text, color, right in ((row["auc_with"], short(row["auc_with"]) + star, TEXT, with_right),
                                           (row["auc_without"], short(row["auc_without"]), MUTED, not with_right)):
             if pd.notna(value):

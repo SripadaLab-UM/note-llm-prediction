@@ -26,7 +26,7 @@ def _outputs(folder):
                        fit_x_mean=5.5, fit_x_ss=82.5, fit_residual_sd=1) for q in QUESTIONNAIRES for d in range(1, 11)]).to_csv(
         folder / "concurrent_bins.csv", index=False)
     pd.DataFrame([dict(group=g, wave=w, n=300, events=40, auc_without=0.7, auc_with=0.75, gain=0.05, lo=0.01,
-                       hi=0.09, p=0.02) for g in ("all", "no ideation at baseline") for w in step.WAVES]).to_csv(
+                       hi=0.09, p=0.02, lrt_p=0.01) for g in ("all", "no ideation at baseline") for w in step.WAVES]).to_csv(
         folder / "ideation.csv", index=False)
     pd.DataFrame([dict(sample="analysis", characteristic="Participants", category="", n=100),
                   dict(sample="analysis", characteristic="Age, y", category="", n=100, mean=35.2, sd=14.9)]).to_csv(
@@ -105,7 +105,7 @@ def test_points_refused_when_results_is_the_outputs_folder(tmp_path, monkeypatch
 
 def test_figure4_axis_holds_every_auc(tmp_path):
     ideation = pd.DataFrame([dict(group="all", wave="week6", n=300, events=40, auc_without=0.34, auc_with=0.97,
-                                  gain=0.63, lo=0.5, hi=0.7, p=0.01)])
+                                  gain=0.63, lo=0.5, hi=0.7, p=0.01, lrt_p=0.01)])
     step.style()
     captured = {}
     original = step.save
@@ -139,9 +139,17 @@ def test_figure3_without_the_raw_version(tmp_path):
 
 def test_figure4_star_on_the_with_score_point_when_it_is_lower(tmp_path):
     ideation = pd.DataFrame([dict(group="all", wave="week6", n=300, events=40, auc_without=0.8, auc_with=0.7,
-                                  gain=-0.1, lo=-0.15, hi=-0.05, p=0.01)])
+                                  gain=-0.1, lo=-0.15, hi=-0.05, p=0.01, lrt_p=0.01)])
     texts = [a.get_text() for a in _figure(step.figure4, ideation, tmp_path)["ax"].texts]
     assert ".70*" in texts and ".80" in texts
+
+
+def test_figure4_star_follows_the_likelihood_ratio_test(tmp_path):
+    row = dict(group="all", n=300, events=40, auc_without=0.6, gain=0.1, lo=-0.01, hi=0.2)
+    ideation = pd.DataFrame([dict(row, wave="week6", auc_with=0.7, p=0.09, lrt_p=0.001),
+                             dict(row, wave="week18", auc_with=0.72, p=0.01, lrt_p=0.2)])
+    texts = [a.get_text() for a in _figure(step.figure4, ideation, tmp_path)["ax"].texts]
+    assert ".70*" in texts and ".72" in texts
 
 
 def test_points_with_one_self_report_value(tmp_path, monkeypatch):
