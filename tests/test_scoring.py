@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import importlib
+import json
+import threading
+import time
 
 import pandas as pd
 import pytest
@@ -7,6 +10,7 @@ import pytest
 import config
 import llm
 import prompts
+import schema
 from inputs import InputError, read_inputs
 
 first = importlib.import_module("01_build_sample")
@@ -214,3 +218,47 @@ def test_step04_saves_answers_as_they_come_and_resumes(rated_and_stored, synthet
     mine = counts[counts["model"] != "other models"]
     assert (mine["stored"] == mine["expected"]).all() and mine["called"].sum() == 0
     assert len(pd.read_csv(tmp_path / "out" / "llm_items_called.csv")) == 2
+
+
+def test_step04_complete_tables_hold_stored_and_new_answers(rated_and_stored, monkeypatch):
+    rated, stored, asked = rated_and_stored
+    rows = stored["items"]
+    gone = rows[rows["person"].isin(rated["person"])].index[:2]
+    monkeypatch.setattr(llm, "chat", lambda *args, **kwargs: "Several days")
+    _, called = step04.build(rated, {**stored, "items": rows.drop(gone)}, asked, call_model=True)
+    full = step04.complete("items", rows.drop(gone), called["items"])
+    key = schema.TABLES["llm_items"]["key"]
+    assert list(full.columns) == list(schema.TABLES["llm_items"]["columns"])
+    assert len(full) == len(rows) and not full.duplicated(key).any()
+    new = full.merge(called["items"][[*key, "answer"]], on=key, suffixes=("", "_called"))
+    assert len(new) == len(called["items"]) == len(gone)
+    assert new["answer"].tolist() == new["answer_called"].tolist()
+
+
+def test_ask_each_stops_on_an_error_in_the_code():
+    def broken(job):
+        raise KeyError("note")
+    with pytest.raises(KeyError):
+        llm.ask_each([{"a": 1}, {"a": 2}], broken, "test", ["a"])
+
+
+def test_ask_each_counts_a_reply_that_is_not_json_as_a_failed_call():
+    def garbled(job):
+        raise json.JSONDecodeError("Expecting value", "<html>", 0)
+    assert llm.ask_each([{"a": 1}, {"a": 2}], garbled, "test", ["a"]) == []
+
+
+def test_ask_each_saves_answers_in_flight_before_stopping_on_a_bug(tmp_path):
+    running = threading.Event()
+
+    def answer(job):
+        if job["a"] == 1:
+            running.wait(5)   # fail only once the other call is under way
+            raise KeyError("note")
+        running.set()
+        time.sleep(0.3)
+        return job
+    save = tmp_path / "called.csv"
+    with pytest.raises(KeyError):
+        llm.ask_each([{"a": 1}, {"a": 2}], answer, "test", ["a"], workers=2, save=save)
+    assert pd.read_csv(save)["a"].tolist() == [2]

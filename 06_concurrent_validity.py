@@ -3,8 +3,7 @@
 
     python 06_concurrent_validity.py <input folder> <step 01 output folder> <output folder>
 
-LLM score vs. baseline self-report, per note version: r and partial r given demographics. Figure 2: decile bins
-and the OLS line with its 95% band.
+r and demographics-adjusted partial r per note version, and Figure 2's bins and line.
 
 Writes to the output folder:
     concurrent.csv       version, questionnaire, score, n, r, lo, hi, p, n_adjusted, r_adjusted, lo_adjusted,

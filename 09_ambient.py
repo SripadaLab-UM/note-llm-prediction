@@ -3,9 +3,7 @@
 
     python 09_ambient.py <input folder> <step 01 output folder> <output folder>
 
-Ambient AI vs. traditional notes: agreement with baseline self-report in each (adjusted for demographics, as step 06),
-and the score x note type interaction on later self-report (adjusted for step 07's full covariate set: own baseline,
-other symptom and trait scales, demographics).
+Agreement within each note type, and the score x note type interaction on later self-report.
 
 Writes to the output folder:
     ambient_agreement.csv    questionnaire, note_type, n, r, lo, hi, p

@@ -4,13 +4,8 @@
 
     python 04_score_notes.py <input folder> <step 01 outputs> <step 03 outputs> <output folder> [--call-model]
 
-Each config.RATER_MODELS model answers every item, one item per call; config.GLOBAL_MODEL gives one overall rating
-per questionnaire, for config.PRIMARY_VERSION only. PCL-5 is rated only for participants who were asked it at
-baseline.
-
-The answers come from llm_items.csv and llm_global.csv; each prompt is rebuilt and must match its stored SHA-256,
-and each answer must be one the code accepts. A missing answer stops the step, unless --call-model asks the model.
-Stored rows for other models, notes or questionnaires are left out and counted.
+Every rater's answer to every item and one overall rating, checked against the prompts this code builds;
+--call-model asks for missing ones.
 
 Writes to the output folder:
     scoring.csv            per table and model: answers expected, stored, called, without a valid answer, and
@@ -18,6 +13,8 @@ Writes to the output folder:
     llm_items_called.csv   with --call-model: its answers, in the llm_items.csv format, each saved as it arrives;
                            a rerun with --call-model into the same folder asks only what is still missing
     llm_global_called.csv  the same for llm_global.csv
+    llm_items.csv          with --call-model: the stored answers and the new ones, in the input format; steps
+    llm_global.csv         06-10 read these from the input folder, so copy them there before running those steps
 """
 import argparse
 from pathlib import Path
@@ -150,6 +147,13 @@ def build(rated: pd.DataFrame, stored: dict[str, pd.DataFrame], asked: set, call
     return pd.DataFrame(counts), called
 
 
+def complete(table: str, stored: pd.DataFrame, called: pd.DataFrame) -> pd.DataFrame:
+    """The stored rows and the new answers, one row per key, in the input table's columns and order."""
+    spec = schema.TABLES[f"llm_{table}"]
+    rows = pd.concat([stored, called], ignore_index=True).drop_duplicates(spec["key"], keep="last")
+    return rows[list(spec["columns"])].sort_values(spec["key"]).reset_index(drop=True)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("inputs", type=Path)
@@ -173,7 +177,10 @@ def main() -> None:
                 earlier = pd.read_csv(path, dtype={"person": str, "visit": str})
                 stored[table] = pd.concat([stored[table], earlier], ignore_index=True).drop_duplicates(
                     schema.TABLES[f"llm_{table}"]["key"])
-    counts, _ = build(rated, stored, asked, a.call_model, a.workers, a.outputs if a.call_model else None)
+    counts, called = build(rated, stored, asked, a.call_model, a.workers, a.outputs if a.call_model else None)
+    if a.call_model:
+        for table in stored:
+            complete(table, stored[table], called[table]).to_csv(a.outputs / f"llm_{table}.csv", index=False)
     counts.to_csv(a.outputs / "scoring.csv", index=False)
     print(counts.to_string(index=False))
 
