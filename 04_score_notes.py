@@ -14,7 +14,7 @@ Writes to the output folder:
                            a rerun with --call-model into the same folder asks only what is still missing
     llm_global_called.csv  the same for llm_global.csv
     llm_items.csv          with --call-model: the stored answers and the new ones, in the input format; steps
-    llm_global.csv         05-10 read these from the input folder, so copy them there before running those steps
+    llm_global.csv         06-10 read these from the input folder, so copy them there before running those steps
 """
 import argparse
 from pathlib import Path

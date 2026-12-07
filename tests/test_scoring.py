@@ -227,8 +227,9 @@ def test_step04_complete_tables_hold_stored_and_new_answers(rated_and_stored, mo
     key = schema.TABLES["llm_items"]["key"]
     assert list(full.columns) == list(schema.TABLES["llm_items"]["columns"])
     assert len(full) == len(rows) and not full.duplicated(key).any()
-    assert set(map(tuple, full.loc[full["prompt_sha256"].isin(called["items"]["prompt_sha256"]), key].values)) \
-        >= set(map(tuple, rows.loc[gone, key].values))
+    new = full.merge(called["items"][[*key, "answer"]], on=key, suffixes=("", "_called"))
+    assert len(new) == len(called["items"]) == len(gone)
+    assert new["answer"].tolist() == new["answer_called"].tolist()
 
 
 def test_ask_each_stops_on_an_error_in_the_code():
