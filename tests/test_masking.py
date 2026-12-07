@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import importlib
 import json
+import os
 
 import pandas as pd
 import pytest
 
 import config
+import deid
 import llm
 import masking
 from inputs import InputError, read_inputs
@@ -142,3 +144,64 @@ def test_step02_stops_on_a_failed_call_after_saving_the_others_and_resumes(notes
                                        save=save)
     assert len(asked) == 1 + 2 and len(versions) == 5 * len(index_notes)
     assert len(pd.read_csv(save)) == 1 + 3
+
+
+class Span:
+    def __init__(self, text):
+        self.text = text
+
+
+def test_identifiers_are_distinct_nonblank_longest_first():
+    found = [Span("Jane"), Span("Ann Arbor"), Span(" "), Span("Jane"), Span("Bob"), Span("Amy"), Span("")]
+    assert deid.identifiers(found) == ["Ann Arbor", "Jane", "Amy", "Bob"]
+
+
+def test_find_each_saves_each_note_and_resumes(tmp_path):
+    notes = pd.DataFrame({"person": ["S1", "S2", "S3"], "visit": ["V1", "V1", "V1"],
+                          "text": ["Seen by Dr. Jane Smith on 3/4.", "No names here.", "Call Bob at 555-0100."]})
+    names = {"Jane Smith": 1, "3/4": 1, "Bob": 1, "555-0100": 1}
+    read = lambda text: [Span(n) for n in names if n in text]
+    spans_file, read_file = tmp_path / "spans.csv", tmp_path / "read.csv"
+    first_two = deid.find_each(notes.iloc[:2], None, spans_file, read_file, read=read)
+    assert list(first_two.columns) == deid.SPAN_COLUMNS
+    assert first_two["text"].tolist() == ["Jane Smith", "3/4"] and first_two["span_order"].tolist() == [1, 2]
+    asked = []
+    spans = deid.find_each(notes, None, spans_file, read_file, read=lambda text: asked.append(text) or read(text))
+    assert asked == [notes["text"].iloc[2]]                       # the note without identifiers is not read again
+    assert spans.groupby("person")["text"].agg(list).to_dict() == {"S1": ["Jane Smith", "3/4"],
+                                                                   "S3": ["555-0100", "Bob"]}
+    assert pd.read_csv(read_file)["identifiers"].tolist() == [2, 0, 2]
+
+
+def test_find_each_spans_feed_step03(notes_and_replies, tmp_path):
+    index_notes, stored, _ = notes_and_replies
+    versions, _, _ = step02.build(index_notes, stored)
+    raw = versions[versions["version"] == "raw"]
+    word = raw["text"].iloc[0].split()[0]
+    spans = deid.find_each(raw, None, tmp_path / "s.csv", tmp_path / "r.csv",
+                           read=lambda text: [Span(word)] if word in text else [])
+    rated, counts = step03.build(versions, spans)
+    first = rated[(rated["person"] == raw["person"].iloc[0]) & (rated["version"] == "llm_rules_deid")]["text"].iloc[0]
+    assert word not in first.split() and counts["notes_changed"].ge(1).all()
+
+
+def test_grouped_experts_match_opf():
+    """Runs only where opf and a Privacy Filter checkpoint (OPF_CHECKPOINT) are installed."""
+    pytest.importorskip("opf")
+    checkpoint = os.environ.get("OPF_CHECKPOINT")
+    if not checkpoint:
+        pytest.skip("OPF_CHECKPOINT not set")
+    from opf import OPF
+    note = ("Pt is a 34yo seen 03/14/2025, referred by Dr. Jane Smith (734-555-0199). MRN 12345678. Reports low mood. "
+            "Lives at 123 Main St, Ann Arbor. Email jsmith@example.com. Follow up 4/2/25 with Bob Jones.")
+    plain = OPF(model=checkpoint, device="cpu").redact(note).detected_spans
+    deid.grouped_experts()
+    grouped = deid.load(checkpoint).redact(note).detected_spans
+    assert [(s.label, s.start, s.end) for s in grouped] == [(s.label, s.start, s.end) for s in plain]
+    assert "Dr. Jane Smith" in deid.identifiers(grouped)
+
+
+def test_find_each_without_any_identifiers(tmp_path):
+    notes = pd.DataFrame({"person": ["S1"], "visit": ["V1"], "text": ["No names here."]})
+    spans = deid.find_each(notes, None, tmp_path / "s.csv", tmp_path / "r.csv", read=lambda text: [])
+    assert spans.empty and list(spans.columns) == deid.SPAN_COLUMNS

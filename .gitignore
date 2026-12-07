@@ -4,6 +4,7 @@
 *.tsv
 *.txt
 !requirements.txt
+!requirements-deid.txt
 *.pkl
 *.pickle
 *.parquet
@@ -24,6 +25,7 @@
 data/
 outputs/
 derived/
+privacy-filter/
 # Synthetic example data is rebuilt by synthetic/make_synthetic.py; only the generator is tracked.
 !synthetic/
 !synthetic/make_synthetic.py

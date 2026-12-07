@@ -1,20 +1,25 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Step 03: identifiers removed, giving the six note versions a language model rates (schema.VERSIONS).
 
-    python 03_deidentify.py <input folder> <step 02 outputs> <output folder>
+    python 03_deidentify.py <input folder> <step 02 outputs> <output folder> [--run-filter <checkpoint>] [--workers N]
 
-The identifiers in deid_spans.csv were found in each raw note by a de-identification model; every occurrence of
-each is replaced by [REDACTED] in llm_rules (giving llm_rules_deid) and no_assessment (no_assessment_deid).
+The identifiers in deid_spans.csv were found in each raw note by OpenAI Privacy Filter (config.DEID_MODEL); every
+occurrence of each is replaced by [REDACTED] in llm_rules (giving llm_rules_deid) and no_assessment
+(no_assessment_deid). --run-filter reads each raw note with the filter (checkpoint folder; requirements-deid.txt)
+and uses its identifiers instead; a rerun into the same folder reads only the notes not yet read.
 
 Writes to the output folder:
-    rated_notes.csv      person, visit, version, text: the six rated versions
-    deidentification.csv  per de-identified version: notes with an identifier removed, and notes
+    rated_notes.csv         person, visit, version, text: the six rated versions
+    deidentification.csv    per de-identified version: notes with an identifier removed, and notes
+    deid_spans_found.csv    with --run-filter: the identifiers, in the deid_spans.csv format
+    deid_notes_read.csv     with --run-filter: person, visit, identifiers: each note read
 """
 import argparse
 from pathlib import Path
 
 import pandas as pd
 
+import deid
 import masking
 import schema
 from inputs import read_inputs
@@ -44,11 +49,17 @@ def main() -> None:
     ap.add_argument("inputs", type=Path)
     ap.add_argument("step02", type=Path)
     ap.add_argument("outputs", type=Path)
+    ap.add_argument("--run-filter", type=Path, metavar="CHECKPOINT", help="find identifiers with the filter")
+    ap.add_argument("--workers", type=int, default=1, help="notes read at a time with --run-filter")
     a = ap.parse_args()
-    spans = read_inputs(a.inputs, ["deid_spans"])["deid_spans"]
     versions = pd.read_csv(a.step02 / "note_versions.csv", dtype=str, keep_default_na=False)
-    rated, counts = build(versions, spans)
     a.outputs.mkdir(parents=True, exist_ok=True)
+    if a.run_filter:
+        spans = deid.find_each(versions[versions["version"] == "raw"], a.run_filter,
+                               a.outputs / "deid_spans_found.csv", a.outputs / "deid_notes_read.csv", a.workers)
+    else:
+        spans = read_inputs(a.inputs, ["deid_spans"])["deid_spans"]
+    rated, counts = build(versions, spans)
     rated.to_csv(a.outputs / "rated_notes.csv", index=False)
     counts.to_csv(a.outputs / "deidentification.csv", index=False)
     print(counts.to_string(index=False))

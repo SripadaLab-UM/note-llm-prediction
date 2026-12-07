@@ -11,6 +11,7 @@ RATER_MODELS = ["gpt-4.1-mini", "gpt-4.1", "gpt-5.6-terra", "gpt-6-luna", "gpt-6
 GLOBAL_MODEL = "gpt-5.6-terra"   # overall rating per questionnaire
 MASK_MODEL = "gpt-6.1-sol"       # finds text to mask; not a rater
 MASK_EFFORT = "low"              # reasoning effort of the masking calls
+DEID_MODEL = "openai/privacy-filter"  # finds identifiers; code github.com/openai/privacy-filter at f7f00ca
 
 ### Rating ###
 PRIMARY_VERSION = "llm_rules_deid"  # note version for the main results

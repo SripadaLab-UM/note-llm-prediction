@@ -95,7 +95,7 @@ One row: visit and masking pass. Key: `person`, `visit`, `pass`.
 
 ## `deid_spans.csv`
 
-One row: identifier found in a note; a note with none has no rows. Key: `person`, `visit`, `span_order`.
+One row: identifier OpenAI Privacy Filter found in a raw note (step 03 `--run-filter` finds them again); a note with none has no rows. Key: `person`, `visit`, `span_order`.
 
 | Column | Type | Description |
 |---|---|---|
@@ -143,5 +143,5 @@ One row: identifier found in a note; a note with none has no rows. Key: `person`
 | `regex` | questionnaire scores found by one regular expression |
 | `rules` | questionnaire results found by the masking rules |
 | `llm_rules` | questionnaire results listed by the masking model, then the masking rules |
-| `llm_rules_deid` | as `llm_rules`, plus identifiers found by the de-identification model |
+| `llm_rules_deid` | as `llm_rules`, plus identifiers found by OpenAI Privacy Filter |
 | `no_assessment_deid` | as `llm_rules_deid`, plus clinician conclusions (risk ratings, impressions, diagnoses) |
