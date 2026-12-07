@@ -112,8 +112,8 @@ TABLES = {
             "visit": ("str", "visit code of the rated note, as in notes.csv"),
             "pass": ("str", "'scores' (questionnaire results) or 'assessment' (clinician conclusions)"),
             "model": ("str", "language model that listed the text to remove"),
-            "reply": ("str?", "the model's reply as returned, normally a JSON object whose 'removals' list holds the text "
-                              "pieces to remove; blank if the call failed"),
+            "reply": ("str?", "the model's reply: a JSON object whose 'removals' list holds the text pieces to remove; "
+                              "blank if the call failed or the reply was not valid JSON"),
             "prompt_sha256": ("str", "SHA-256 of the exact prompt text sent"),
         },
     },
@@ -124,7 +124,6 @@ TABLES = {
             "person": ("str", "pseudonymous participant code"),
             "visit": ("str", "visit code of the rated note, as in notes.csv"),
             "span_order": ("int", "order of the identifier in the note, starting at 1"),
-            "label": ("str", "kind of identifier the de-identification model reported"),
             "text": ("str", "the identifier text, removed from every masked version"),
         },
     },

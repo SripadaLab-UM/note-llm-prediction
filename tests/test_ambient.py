@@ -99,12 +99,12 @@ def test_agreement_is_the_partial_r_in_each_note_type(inputs):
 def test_interaction_is_the_ols_term_on_z_scores(inputs):
     sample, tables = inputs
     _, interactions = step.build(sample, tables)
-    own, later = "phq9_total_baseline", "phq9_total_week6"
-    rows = _rows(sample, tables, "phq9", [later, own, "ambient", *config.DEMOGRAPHICS]).reset_index(drop=True)
-    frame = rows[config.DEMOGRAPHICS].assign(y=zscore(rows[later], ddof=1), x=zscore(rows["score"], ddof=1),
-                                             base=zscore(rows[own], ddof=1),
-                                             g=rows["ambient"])
-    fit = smf.ols("y ~ base + " + " + ".join(config.DEMOGRAPHICS) + " + x * g", data=frame).fit()
+    later = "phq9_total_week6"
+    own, *others = step.prediction_covariates("phq9", "+ demographics")     # step 07's full set
+    rows = _rows(sample, tables, "phq9", [later, "ambient", own, *others]).reset_index(drop=True)
+    frame = rows[others].assign(y=zscore(rows[later], ddof=1), x=zscore(rows["score"], ddof=1),
+                                base=zscore(rows[own], ddof=1), g=rows["ambient"])
+    fit = smf.ols("y ~ base + " + " + ".join(others) + " + x * g", data=frame).fit()
     row = interactions[(interactions["questionnaire"] == "phq9") & (interactions["wave"] == "week6")].iloc[0]
     assert row["n"] == len(rows) and row["n_ambient"] == rows["ambient"].sum()
     assert row["coef"] == pytest.approx(fit.params["x:g"]) and row["p"] == pytest.approx(fit.pvalues["x:g"])
