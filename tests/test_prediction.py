@@ -5,6 +5,7 @@ import importlib
 
 import numpy as np
 import pandas as pd
+import pytest
 import statsmodels.api as sm
 
 import config
@@ -127,6 +128,48 @@ def test_horizon_bands_match_a_hand_built_partial_r(tmp_path, monkeypatch):
     row = table[(table["questionnaire"] == "phq9") & (table["line"] == "note") & (table["band"] == "3-8 weeks")]
     assert row["n"].item() == expected["n"] > 0
     assert np.isclose(row["r"].item(), expected["r"]) and np.isclose(row["p"].item(), expected["p"])
+
+
+def test_horizon_baseline_line_on_its_own_clock(tmp_path, monkeypatch):
+    sample, tables = _large_sample(tmp_path, monkeypatch)
+    table = step.horizon(sample, tables)
+    # PHQ-9, baseline-survey line, 3-8 weeks from the baseline survey: own baseline as predictor, score a covariate
+    people = sample[sample["eligible"]].merge(tables["participants"], on="person").set_index("person")
+    codes = step.demographic_codes(people)
+    people = people.drop(columns=codes.columns, errors="ignore").join(codes)
+    scores = step.llm_scores(tables["llm_items"], tables["llm_global"])
+    scores = scores[(scores["version"] == config.PRIMARY_VERSION) & (scores["questionnaire"] == "phq9")]
+    score = scores.merge(people[["visit"]].reset_index(), on=["person", "visit"]).set_index("person")["item_sum"]
+    last = step.covariates("phq9", "+ demographics")
+    low, high = config.HORIZON_BANDS["3-8 weeks"]
+    rows = []
+    for k, wave in enumerate(config.OUTCOME_WAVES):
+        rows.append(people.assign(score=score, outcome=people[f"phq9_total_{wave}"], wave=float(k),
+                                  days=people[f"day_{wave}"] - people["day_baseline"],
+                                  gap=(people["note_day"] - people["day_baseline"]) / 30,
+                                  to_survey=(people[f"day_{wave}"] - people["note_day"]) / 30))
+    frame = pd.concat(rows)[["score", "outcome", "wave", "days", "gap", "to_survey", *last]].dropna()
+    frame = frame[(frame["days"] >= low) & (frame["days"] <= high)].sort_values("wave", kind="stable")
+    frame = frame[~frame.index.duplicated()]
+    expected = step.stats.partial_r(frame["outcome"].to_numpy(), frame[last[0]].to_numpy(),
+                                    frame[[*last[1:], "score", "wave", "gap", "to_survey"]].to_numpy())
+    row = table[(table["questionnaire"] == "phq9") & (table["line"] == "baseline survey")
+                & (table["band"] == "3-8 weeks")]
+    assert row["n"].item() == expected["n"] > 0
+    assert np.isclose(row["r"].item(), expected["r"]) and np.isclose(row["p"].item(), expected["p"])
+
+
+def test_horizon_keeps_the_earlier_wave_when_both_fall_in_one_band(tmp_path, monkeypatch):
+    sample, tables = _large_sample(tmp_path, monkeypatch)
+    sample["eligible"] &= sample["phq9_total_week6"].notna()
+    sample["day_week6"] = sample["note_day"] + 60                    # both waves 8-16 weeks after the note
+    sample["day_week18"] = sample["note_day"] + 100
+    row = step.horizon(sample, tables).set_index(["questionnaire", "line", "band"]).loc[("phq9", "note", "8-16 weeks")]
+    both = step.horizon(sample.assign(day_week18=sample["note_day"] + 200), tables)
+    week6 = both.set_index(["questionnaire", "line", "band"]).loc[("phq9", "note", "8-16 weeks")]
+    assert row["median_weeks"] == pytest.approx(60 / 7)              # week 6 kept, not week 18
+    assert row["n"] == week6["n"] > 0                                 # one row per person
+    assert row["r"] == pytest.approx(week6["r"])
 
 
 def test_horizon_uses_every_eligible_note_not_only_the_30_day_window(tmp_path, monkeypatch):
