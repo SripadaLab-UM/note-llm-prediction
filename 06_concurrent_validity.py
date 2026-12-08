@@ -69,23 +69,24 @@ def build(sample: pd.DataFrame, tables: dict[str, pd.DataFrame]) -> pd.DataFrame
     return pd.DataFrame(rows)
 
 
-def pairs(sample: pd.DataFrame, tables: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
-    """Per questionnaire, each person's baseline score ("own") and item sum ("llm") at config.PRIMARY_VERSION."""
+def pairs(sample: pd.DataFrame, tables: dict[str, pd.DataFrame], score: str = "item_sum") -> dict[str, pd.DataFrame]:
+    """Per questionnaire, each person's baseline score ("own") and language-model score ("llm", item sum or global
+    rating) at config.PRIMARY_VERSION."""
     people, llm = prepare(sample, tables)
     llm = llm[llm["version"] == config.PRIMARY_VERSION]
     out = {}
     for questionnaire in schema.QUESTIONNAIRES:
-        score = llm[llm["questionnaire"] == questionnaire].set_index("person")["item_sum"].reindex(people.index)
+        values = llm[llm["questionnaire"] == questionnaire].set_index("person")[score].reindex(people.index)
         out[questionnaire] = pd.DataFrame({"own": column(people, f"{config.OWN_BASELINE[questionnaire]}_baseline"),
-                                           "llm": score}).dropna()
+                                           "llm": values}).dropna()
     return out
 
 
-def bins(sample: pd.DataFrame, tables: dict[str, pd.DataFrame]) -> pd.DataFrame:
+def bins(sample: pd.DataFrame, tables: dict[str, pd.DataFrame], score: str = "item_sum") -> pd.DataFrame:
     """Up to DECILES bins of the baseline self-report per questionnaire at config.PRIMARY_VERSION, tied scores in one
     bin, with the least-squares line of the score on the self-report."""
     rows = []
-    for questionnaire, both in pairs(sample, tables).items():
+    for questionnaire, both in pairs(sample, tables, score).items():
         if len(both) < DECILES or both["own"].nunique() < 2:
             continue
         fit = {f"fit_{key}": value for key, value in stats.line(both["own"], both["llm"]).items() if key != "n"}

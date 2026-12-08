@@ -73,6 +73,7 @@ def _rows(sample, tables, questionnaire, columns):
 
 
 def test_runs_on_the_synthetic_folder(synthetic_folder, tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DIFFERENCE_RESAMPLES", 20)
     monkeypatch.setattr("sys.argv", ["01_build_sample.py", str(synthetic_folder), str(tmp_path / "01")])
     first.main()
     monkeypatch.setattr("sys.argv", ["09_ambient.py", str(synthetic_folder), str(tmp_path / "01"),
@@ -82,6 +83,8 @@ def test_runs_on_the_synthetic_folder(synthetic_folder, tmp_path, monkeypatch):
     interactions = pd.read_csv(tmp_path / "09" / "ambient_interaction.csv")
     assert len(agreement) == len(schema.QUESTIONNAIRES) * len(step.NOTE_TYPES)
     assert len(interactions) == len(schema.QUESTIONNAIRES) * len(config.OUTCOME_WAVES)
+    difference = pd.read_csv(tmp_path / "09" / "ambient_difference.csv")
+    assert len(difference) == len(schema.QUESTIONNAIRES) * (1 + len(config.OUTCOME_WAVES)) * 3
 
 
 def test_agreement_is_the_partial_r_in_each_note_type(inputs):
@@ -114,3 +117,45 @@ def test_constant_baseline_gives_blanks(inputs):
     sample, tables = inputs
     _, interactions = step.build(sample.assign(phq9_total_baseline=5.0), tables)
     assert interactions.loc[interactions["questionnaire"] == "phq9", "coef"].isna().all()
+
+
+def test_difference_rows_are_the_partial_r_in_each_note_type(inputs, monkeypatch):
+    monkeypatch.setattr(config, "DIFFERENCE_RESAMPLES", 50)
+    sample, tables = inputs
+    table = step.differences(sample, tables)
+    covariates = step.prediction_covariates("phq9", "+ demographics")
+    rows = _rows(sample, tables, "phq9", ["phq9_total_week6", "ambient", *covariates])
+    cell = table[(table["questionnaire"] == "phq9") & (table["result"] == "week6")].set_index("note_type")
+    for note_type, flag in step.NOTE_TYPES.items():
+        chosen = rows[rows["ambient"] == flag]
+        expected = stats.partial_r(chosen["phq9_total_week6"].to_numpy(), chosen["score"].to_numpy(),
+                                   chosen[covariates].to_numpy())
+        assert cell.loc[note_type, "n"] == expected["n"] > 0 and np.isclose(cell.loc[note_type, "r"], expected["r"])
+    assert np.isclose(cell.loc["difference", "r"], cell.loc["ambient AI", "r"] - cell.loc["traditional", "r"])
+    assert 0 < cell.loc["difference", "p"] <= 1 and cell.loc["difference", "lo"] < cell.loc["difference", "hi"]
+
+
+def test_residual_r_matches_partial_r():
+    rng = np.random.default_rng(3)
+    Z = np.column_stack([rng.normal(size=80), np.ones(80)])                    # a constant column drops out
+    x = rng.normal(size=80)
+    y = x + Z[:, 0] + rng.normal(size=80)
+    assert np.isclose(step.residual_r(y, x, Z), stats.partial_r(y, x, Z)["r"])
+
+
+def test_difference_found_when_only_one_note_type_agrees(monkeypatch):
+    rng = np.random.default_rng(4)
+    n = 200
+    ambient = (np.arange(n) % 2).astype(float)
+    score = rng.normal(size=n)
+    own = np.where(ambient == 1, score, 0) + rng.normal(size=n) * np.where(ambient == 1, 0.3, 1)
+    people = pd.DataFrame({"ambient": ambient, "phq9_total_baseline": own, "age": rng.normal(size=n),
+                           "phq9_total_week6": own, "phq9_total_week18": own}, index=[f"p{i}" for i in range(n)])
+    llm = pd.DataFrame({"person": people.index, "questionnaire": "phq9", "item_sum": score})
+    monkeypatch.setattr(step, "prepare", lambda sample, tables: (people, llm))
+    monkeypatch.setattr(step.schema, "QUESTIONNAIRES", ["phq9"])
+    monkeypatch.setattr(config, "DEMOGRAPHICS", ["age"])
+    monkeypatch.setattr(step, "prediction_covariates", lambda q, s: ["age"])
+    monkeypatch.setattr(config, "DIFFERENCE_RESAMPLES", 200)
+    row = step.differences(None, None).set_index(["result", "note_type"]).loc[("agreement", "difference")]
+    assert row["r"] > 0.5 and row["lo"] > 0 and row["p"] < 0.01

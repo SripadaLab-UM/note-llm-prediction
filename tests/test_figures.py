@@ -271,16 +271,24 @@ def test_figure1b_axis_holds_a_low_interval(tmp_path):
     assert ax.get_ylim()[0] < -0.42 and all(t <= ax.get_ylim()[1] for t in ax.get_yticks())
 
 
-def test_efigure1_ticks_are_distinct(tmp_path):
-    agreement = pd.DataFrame([dict(note_type=t, questionnaire=q, n=100, r=0.3, lo=0.1, hi=0.5)
-                              for t in ("ambient AI", "traditional") for q in QUESTIONNAIRES])
-    interaction = pd.DataFrame([dict(wave=w, questionnaire=q, n=100, coef=0.01, lo=-0.12, hi=0.14)
-                                for w in step.WAVES for q in QUESTIONNAIRES])
-    fig = _figure(step.efigure1, agreement, interaction, tmp_path)["fig"]
-    for ax in fig.axes[:2]:
+def _difference(lo=-0.12, hi=0.14):
+    return pd.DataFrame([dict(questionnaire=q, result=result, note_type=t, n=100, r=0.3, lo=lo, hi=hi, p=0.2)
+                         for q in QUESTIONNAIRES for result in ("agreement", *step.WAVES)
+                         for t in ("ambient AI", "traditional", "difference")])
+
+
+def test_efigure1_ticks_are_distinct_and_p_beside_each_row(tmp_path):
+    fig = _figure(step.efigure1, _difference(), tmp_path)["fig"]
+    for ax in fig.axes[:3]:
         fig.canvas.draw()
         labels = [t.get_text() for t in ax.get_xticklabels()]
         assert len(labels) == len(set(labels)) > 1
+        assert [t.get_text() for t in ax.texts].count(".200") == len(QUESTIONNAIRES)
+
+
+def test_efigure1_axis_holds_every_interval(tmp_path):
+    ax = _figure(step.efigure1, _difference(lo=-0.55, hi=0.97), tmp_path)["ax"]
+    assert ax.get_xlim()[0] <= -0.55 and ax.get_xlim()[1] >= 0.97
 
 
 def test_figure4_row_names_the_model_without_the_score(tmp_path):

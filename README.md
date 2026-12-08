@@ -36,9 +36,11 @@ flowchart TB
         S7["<b>07</b><br/>Prediction beyond baseline"]
         S8["<b>08</b><br/>Later suicidal ideation"]
         S9["<b>09</b><br/>Ambient vs traditional"]
-        S5 ~~~ S6 ~~~ S7 ~~~ S8 ~~~ S9
+        S11["<b>11</b><br/>Supplementary analyses"]
+        S5 ~~~ S6 ~~~ S7 ~~~ S8 ~~~ S9 ~~~ S11
     end
     prep --> analysis --> S10["<b>10</b><br/>Figures and tables"]
+    analysis --> S12["<b>12</b><br/>Supplementary figures"]
     style prep fill:none,stroke:none
     style analysis fill:none,stroke:#999,stroke-dasharray:4 3
 ```
@@ -83,6 +85,11 @@ Figures and tables from the study data. The values each one shows are in `result
 
 ![eFigure 1](results/efigure1.png)
 
+---
+### Supplement
+
+Suicidal ideation scores at the floor, the global rating, subgroups, care setting and visit type: `results/supplement_*.png`.
+
 ## Reproduce
 
 Python 3.12. The steps run end to end on a made-up input folder:
@@ -106,6 +113,8 @@ python 07_prediction.py synthetic/data outputs outputs
 python 08_suicidal_ideation.py synthetic/data outputs outputs
 python 09_ambient.py synthetic/data outputs outputs
 python 10_figures.py outputs outputs/results
+python 11_supplement.py synthetic/data outputs outputs
+python 12_supplement_figures.py outputs outputs/results
 ```
 
 ```bash
@@ -158,6 +167,8 @@ python 03_deidentify.py synthetic/data outputs outputs --run-filter privacy-filt
 | [08_suicidal_ideation.py](08_suicidal_ideation.py) | language-model score and later suicidal ideation (AUC gain) |
 | [09_ambient.py](09_ambient.py) | results by note type (ambient AI documentation or not) |
 | [10_figures.py](10_figures.py) | figures, the values each plots, and summary tables |
+| [11_supplement.py](11_supplement.py) | supplementary analyses: scores at the floor, global rating, subgroups, care setting, visit type |
+| [12_supplement_figures.py](12_supplement_figures.py) | supplementary figures and tables |
 | [style.py](style.py) | figure and table style: type, colors, sizes, number formats |
 | [results/](results) | figures and tables from the study data |
 | [synthetic/make_synthetic.py](synthetic/make_synthetic.py) | made-up input folder |
