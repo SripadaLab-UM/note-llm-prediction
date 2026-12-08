@@ -7,6 +7,7 @@ Reads steps 05-09's outputs, skipping figures without inputs; --points writes fi
 
 Writes to the results folder:
     figure1.png, figure1_data.csv   prediction beyond baseline (step 07)
+    figure1b.png, figure1b_data.csv prediction by time to the later survey (step 07)
     figure2.png, figure2_data.csv   LLM score by bin of the baseline self-report (step 06)
     figure3.png, figure3_data.csv   agreement with the baseline self-report by note version (step 06)
     figure4.png, figure4_data.csv   prediction of later suicidal ideation (step 08); * likelihood-ratio p < .05
@@ -39,6 +40,7 @@ LINES = {"phq9": TEAL, "gad7": BLUE, "pcl5": PURPLE, "pansi_neg": ORANGE}
 WITHOUT, BAND = "#bfbfb8", "#edf1f0"
 TEXT, MUTED, GRID, AXIS = "#1d1f21", "#6b7178", "#e6e8eb", "#b8bdc3"
 DPI = 200
+SHOWN = {"note": 60, "baseline survey": 100}   # Figure 1B draws a band with at least this many people
 
 
 def style() -> None:
@@ -144,6 +146,40 @@ def figure1(prediction: pd.DataFrame, results: Path) -> None:
     axes[0].margins(y=0.15)
     fig.tight_layout()
     save(fig, data, results, "figure1")
+
+
+def figure1b(horizon: pd.DataFrame, results: Path) -> None:
+    edges = [low for low, _ in config.HORIZON_BANDS.values()][1:]
+    middles = [(low + (high if high is not None else low + 28)) / 2 / 7 for low, high in config.HORIZON_BANDS.values()]
+    data = horizon[horizon["n"] >= horizon["line"].map(SHOWN)].copy()
+    fig, axes = plt.subplots(2, 2, figsize=(8, 6), sharex=True, sharey=True)
+    for ax, (q, name) in zip(axes.ravel(), QUESTIONNAIRES.items()):
+        note = data[(data["questionnaire"] == q) & (data["line"] == "note")].sort_values("median_weeks")
+        ax.fill_between(note["median_weeks"], note["lo"], note["hi"], color=BLUE, alpha=0.18, linewidth=0, zorder=1)
+        ax.plot(note["median_weeks"], note["r"], "-o", color=BLUE, markersize=4, zorder=3, label="Note")
+        base = data[(data["questionnaire"] == q) & (data["line"] == "baseline survey")]
+        ax.errorbar(base["median_weeks"], base["r"], yerr=[base["r"] - base["lo"], base["hi"] - base["r"]], fmt="o",
+                    color=MUTED, markersize=4, elinewidth=1.2, zorder=2, label="Baseline survey")
+        for x, hi, n in zip(base["median_weeks"], base["hi"], base["n"]):
+            ax.annotate(f"n = {n:.0f}", (x, hi), xytext=(0, 3), textcoords="offset points", ha="center", va="bottom",
+                        fontsize=7, color=MUTED)
+        counts = horizon[(horizon["questionnaire"] == q) & (horizon["line"] == "note")].set_index("band")["n"]
+        ax.set_xticks(middles, list(config.HORIZON_BANDS))
+        for x, band in zip(middles, config.HORIZON_BANDS):
+            ax.annotate(f"n = {counts.get(band, 0):.0f}", (x, 0), xycoords=("data", "axes fraction"), xytext=(0, -18),
+                        textcoords="offset points", ha="center", va="top", fontsize=7, color=MUTED)
+        for edge in edges:
+            ax.axvline(edge / 7, color=GRID, linewidth=0.8, zorder=0)
+        ax.axhline(0, color=MUTED, linewidth=0.8)
+        ax.set_xlim(0, max(middles[-1], data["median_weeks"].max()) + 2)
+        ax.tick_params(axis="x", length=0, labelbottom=True)
+        ax.set_title(name)
+    fig.supylabel("Partial r", fontsize=9, fontweight="bold")
+    fig.supxlabel("Weeks to the later survey", fontsize=9, fontweight="bold")
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2)
+    fig.tight_layout(h_pad=2.5)
+    save(fig, data, results, "figure1b")
 
 
 def figure2(bins: pd.DataFrame, concurrent: pd.DataFrame | None, results: Path) -> None:
@@ -343,10 +379,12 @@ def main() -> None:
     a.results.mkdir(parents=True, exist_ok=True)
     style()
     found = {name: read(a.outputs, f"{name}.csv") for name in
-             ("table1", "concurrent", "concurrent_bins", "prediction", "ideation", "ambient_agreement",
+             ("table1", "concurrent", "concurrent_bins", "prediction", "horizon", "ideation", "ambient_agreement",
               "ambient_interaction")}
     if found["prediction"] is not None:
         figure1(found["prediction"], a.results)
+    if found["horizon"] is not None:
+        figure1b(found["horizon"], a.results)
     if found["concurrent_bins"] is not None:
         figure2(found["concurrent_bins"], found["concurrent"], a.results)
     if found["concurrent"] is not None:

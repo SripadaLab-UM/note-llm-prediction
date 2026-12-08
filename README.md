@@ -57,6 +57,11 @@ Figures from the study data. The values each one plots are in `results/<figure>_
 ![Figure 1](results/figure1.png)
 
 ---
+### Prediction by time to the later survey
+
+![Figure 1B](results/figure1b.png)
+
+---
 ### Concurrent validity of LLM ratings
 
 ![Figure 2](results/figure2.png)

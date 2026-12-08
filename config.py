@@ -31,6 +31,8 @@ DEMOGRAPHICS = ["age", "female", "gender_other", "race_asian", "race_black", "ra
 
 ### Prediction ###
 OUTCOME_WAVES = ["week6", "week18"]  # later surveys predicted from the note
+HORIZON_BANDS = {"0-3 weeks": (0, 20), "3-8 weeks": (21, 55), "8-16 weeks": (56, 111),
+                 "16+ weeks": (112, None)}  # days from the note (or the baseline survey) to the later survey
 
 ### Suicidal ideation ###
 IDEATION_THRESHOLD = 8           # any ideation = PANSI negative total above this (8 = 'none of the time' on every item)
