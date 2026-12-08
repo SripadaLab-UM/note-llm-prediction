@@ -3,11 +3,8 @@
 
     python 11_supplement.py <input folder> <step 01 output folder> <output folder>
 
-Analysis sample, config.PRIMARY_VERSION, item sum unless said. Agreement: the score against the same questionnaire at
-baseline, given DEMOGRAPHICS (step 06's partial r). Prediction: partial r with later self-report given step 07's
-"+ demographics" covariates. A partial r is blank unless n > k + 5 (k = independent covariate columns). Interaction p:
-F test of the score x group terms added to the model; categorical groups enter only if they have a prediction
-estimate at that wave (for agreement, at either wave).
+Each analysis gives partial r (agreement, prediction) and, by group, an interaction p.
+Analysis sample, primary note version and item sum unless said.
 
 Writes to the output folder:
     pansi_floor.csv      per sample, questionnaire and wave: partial r, share of outcomes at the floor, ordinal
@@ -73,7 +70,7 @@ def rank(Z: np.ndarray) -> int:
 
 
 def partial(y, x, Z) -> dict:
-    """stats.partial_r, blank unless n > k + 5."""
+    """stats.partial_r, blank unless n > k + 5 (k = independent covariate columns)."""
     y, x = np.asarray(y, float), np.asarray(x, float)
     Z = matrix(Z, len(y))
     result = stats.partial_r(y, x, Z) if len(y) > rank(Z) + 5 else dict(r=np.nan, p=np.nan, lo=np.nan, hi=np.nan)
@@ -184,7 +181,8 @@ def score_of(study: Study, questionnaire: str, score: str = "item_sum") -> pd.Se
 
 
 def frames(study: Study, score: str = "item_sum", sample: str = "analysis", people: pd.DataFrame | None = None):
-    """{(questionnaire, wave): (complete rows of score, outcome and covariates, covariate names)}."""
+    """{(questionnaire, wave): (complete rows of score, outcome and covariates, covariate names)}; step 07's
+    "+ demographics" covariates."""
     people = study.people if people is None else people
     if sample != "analysis":
         people = people[people["baseline_first"].fillna(False).astype(bool)]
@@ -318,7 +316,8 @@ def estimable(study: Study, labels: pd.Series) -> dict:
 
 
 def by_group(study: Study, name: str, labels: pd.Series) -> list[dict]:
-    """Agreement and prediction within each group, and the interaction p over the estimable groups."""
+    """Agreement and prediction within each group, and the interaction p (F test of the score x group terms added to
+    the model) over the groups with a prediction estimate at that wave (for agreement, at either wave)."""
     rows = []
     keep = estimable(study, labels)
     for level in labels.dropna().unique():

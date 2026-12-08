@@ -4,10 +4,7 @@
     python synthetic/make_synthetic.py                 # writes synthetic/data/
     python synthetic/make_synthetic.py --people 50 --out /tmp/example
 
-Nothing here comes from study data. Symptom levels are drawn for each made-up person and drive the survey
-scores, the note text and the model answers, so the analysis steps find relations of a plausible size.
-`prompt_sha256` is the hash of the prompt the code builds, except for answers about notes the analysis leaves out,
-where it hashes a placeholder.
+Nothing here comes from study data; made-up symptom levels drive the surveys, notes and model answers.
 """
 import argparse
 import hashlib
@@ -49,6 +46,8 @@ def sha(*parts) -> str:
 
 
 def make(people: int, seed: int) -> dict[str, pd.DataFrame]:
+    """Symptom levels drawn for each made-up person drive the survey scores, the note text and the model answers, so
+    the analysis steps find relations of a plausible size."""
     rng = np.random.default_rng(seed)
     persons = [f"S{i:04d}" for i in range(1, people + 1)]
     level = rng.normal(size=people)            # each person's symptom level, shared by every measure
@@ -168,7 +167,8 @@ def make(people: int, seed: int) -> dict[str, pd.DataFrame]:
 
 
 def hash_rated_prompts(tables: dict[str, pd.DataFrame]) -> None:
-    """Replace the placeholder hashes of answers about rated notes with the hashes of the prompts the code builds."""
+    """Replace the placeholder hashes of answers about rated notes with the hashes of the prompts the code builds;
+    answers about notes the analysis leaves out keep a placeholder hash."""
     sample, index_notes, _ = first_step.build(tables)
     index_notes = index_notes[index_notes["person"].isin(sample.loc[sample["eligible"], "person"])]
     versions, _, _ = mask_step.build(index_notes, tables["mask_replies"])
