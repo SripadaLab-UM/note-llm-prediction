@@ -151,3 +151,34 @@ def test_resamples_with_one_class_in_a_training_fold_are_drawn_again(monkeypatch
     y[:4] = 1                                                   # four events
     result = stats.auc_gain(X0, np.column_stack([X0, rng.normal(size=60)]), y)
     assert result["redraws"] > 0 and np.isfinite([result["lo"], result["hi"], result["p"]]).all()
+
+
+def test_partial_r_when_y_is_a_function_of_x_and_the_covariates():
+    rng = np.random.default_rng(7)
+    Z, x = rng.normal(size=(50, 2)), rng.normal(size=50)
+    for y, sign in ((x.copy(), 1), (-2 * x + Z[:, 0], -1), (3 * x + 1, 1)):
+        result = stats.partial_r(y, x, Z)
+        assert (result["r"], result["lo"], result["hi"], result["p"]) == (sign, sign, sign, 0.0)
+    assert stats.partial_r(x[:6], x[:6], Z[:6])["r"] == 1 and np.isnan(stats.partial_r(x[:5], x[:5], Z[:5])["r"])
+
+
+def test_partial_r_and_delta_r2_blank_on_the_same_rows():
+    rng = np.random.default_rng(8)
+    Z, y = rng.normal(size=(50, 2)), rng.normal(size=50)
+    nan_y = y.copy()
+    nan_y[3] = np.nan
+    for yy, x in ((y, np.ones(50)), (y, Z[:, 0]), (nan_y, rng.normal(size=50)), (Z[:, 1].copy(), rng.normal(size=50))):
+        assert np.isnan(stats.partial_r(yy, x, Z)["r"]) and np.isnan(stats.delta_r2(yy, x, Z)["delta_r2"])
+
+
+def test_partial_r_blank_instead_of_an_error_when_a_covariate_nearly_equals_y():
+    rng = np.random.default_rng(9)
+    Z, x = rng.normal(size=(50, 2)), rng.normal(size=50)
+    y = Z[:, 0] + 1e-9 * rng.normal(size=50)
+    assert np.isnan(stats.partial_r(y, x, Z)["r"])
+
+
+def test_helpers_take_no_covariates_and_a_constant_x():
+    assert stats.independent(None, 4).shape == (4, 0)
+    fit = stats.line(np.ones(5), np.arange(5.0))
+    assert np.isfinite([fit["intercept"], fit["slope"]]).all()

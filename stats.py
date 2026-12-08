@@ -19,7 +19,7 @@ from sklearn.utils.parallel import Parallel, delayed
 
 import config
 
-pingouin.options["round.column.CI95"] = None     # pingouin rounds the CI to 2 decimals for display
+pingouin.options["round.column.CI95"] = None     # no display rounding to 2 decimals (the CI keeps 6)
 
 
 def _design(covariates, n):
@@ -33,8 +33,8 @@ def _design(covariates, n):
 def independent(X, n):
     """The columns of X that add to the rank of an intercept plus the columns before them: constant and collinear
     columns (a category absent from these rows, or two that coincide) are dropped."""
-    if n == 0:
-        return np.zeros((0, 0))
+    if n == 0 or X is None:
+        return np.zeros((n, 0))
     keep = np.ones((n, 1))
     for column in np.asarray(X, float).reshape(n, -1).T:
         trial = np.column_stack([keep, column])
@@ -47,39 +47,59 @@ def line(x, y) -> dict:
     """Least-squares line of y on x (statsmodels OLS): intercept, slope, residual SD, and the mean and sum of squares
     of x."""
     x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
-    fit = sm.OLS(y, sm.add_constant(x)).fit()
+    fit = sm.OLS(y, sm.add_constant(x, has_constant="add")).fit()
     return dict(intercept=float(fit.params[0]), slope=float(fit.params[1]), x_mean=x.mean(),
                 x_ss=((x - x.mean()) ** 2).sum(), residual_sd=float(np.sqrt(fit.scale)), n=len(x))
 
 
+def _estimable(y, x, covariates, n):
+    """Independent covariate columns, and whether partial_r and delta_r2 can be computed: every value finite,
+    n > k + 3, and x and y each add to the covariates."""
+    values = [np.asarray(v, float) for v in (y, x)] + ([] if covariates is None else [np.asarray(covariates, float)])
+    if not all(np.isfinite(v).all() for v in values):
+        return None, 0, False
+    Z = independent(covariates, n)
+    k = Z.shape[1]
+    adds = all(independent(np.column_stack([Z, v]), n).shape[1] > k for v in (x, y))
+    return Z, k, n > k + 3 and adds
+
+
 def partial_r(y, x, covariates=None):
     """Partial r of x and y given the covariates (pingouin.partial_corr: p with df n - 2 - k, Fisher 95% CI); plain r
-    without covariates (pingouin.corr). k = independent covariate columns. Blank if n <= k + 3 or x or y adds nothing
-    to the covariates."""
+    without covariates (pingouin.corr). k = independent covariate columns. Blank unless every value is finite,
+    n > k + 3 and x and y each add to the covariates. r = 1 or -1 (p 0, CI that value) when y adds nothing to the
+    covariates and x."""
     y, x = np.asarray(y, float), np.asarray(x, float)
     n = len(y)
-    Z = independent(covariates, n) if covariates is not None else np.zeros((n, 0))
-    k = Z.shape[1]
+    Z, k, ok = _estimable(y, x, covariates, n)
     blank = dict(r=np.nan, p=np.nan, lo=np.nan, hi=np.nan, n=n, k=k)
-    if n <= k + 3 or any(independent(np.column_stack([Z, v]), n).shape[1] == k for v in (x, y)):
+    if not ok:
         return blank
-    if k == 0:
-        result = pingouin.corr(x, y).iloc[0]
-    else:
-        names = [f"z{i}" for i in range(k)]
-        frame = pd.DataFrame(np.column_stack([y, x, Z]), columns=["y", "x", *names])
-        result = pingouin.partial_corr(frame, x="x", y="y", covar=names).iloc[0]
+    if independent(np.column_stack([Z, x, y]), n).shape[1] == k + 1:              # pingouin's inverse is singular
+        sign = float(np.sign(sm.OLS(y, np.column_stack([np.ones(n), Z, x])).fit().params[-1]))
+        return dict(r=sign, p=0.0, lo=sign, hi=sign, n=n, k=k)
+    try:
+        if k == 0:
+            result = pingouin.corr(x, y).iloc[0]
+        else:
+            names = [f"z{i}" for i in range(k)]
+            frame = pd.DataFrame(np.column_stack([y, x, Z]), columns=["y", "x", *names])
+            result = pingouin.partial_corr(frame, x="x", y="y", covar=names).iloc[0]
+    except ValueError:                                  # a covariate within 1e-8 of x or y, not identical
+        return blank
     lo, hi = result["CI95"]
     return dict(r=float(result["r"]), p=float(result["p_val"]), lo=float(lo), hi=float(hi), n=n, k=k)
 
 
 def delta_r2(y, x, covariates=None):
     """R^2 of OLS of y on the covariates, without and with x, on the same rows; blank where partial_r is."""
-    Z = _design(covariates, len(y))
-    if len(y) <= np.linalg.matrix_rank(Z) + 2:          # n <= k + 3
+    y, x = np.asarray(y, float), np.asarray(x, float)
+    Z, _, ok = _estimable(y, x, covariates, len(y))
+    if not ok:
         return dict(r2_without=np.nan, r2_with=np.nan, delta_r2=np.nan)
-    without = sm.OLS(y, Z).fit().rsquared
-    with_x = sm.OLS(y, np.column_stack([Z, x])).fit().rsquared
+    design = np.column_stack([np.ones(len(y)), Z])
+    without = sm.OLS(y, design).fit().rsquared
+    with_x = sm.OLS(y, np.column_stack([design, x])).fit().rsquared
     return dict(r2_without=float(without), r2_with=float(with_x), delta_r2=float(with_x - without))
 
 
