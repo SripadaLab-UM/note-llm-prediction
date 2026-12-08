@@ -116,6 +116,7 @@ def figure1b(horizon: pd.DataFrame, results: Path) -> None:
              for low, high in config.HORIZON_BANDS.values()]              # an open band at its plotted median
     labels = [band.replace(" weeks", "").replace("-", "\u2013") for band in bands]
     top = max(0.75, data["hi"].max() + 0.1) if data["hi"].notna().any() else 0.75
+    bottom = min(-0.15, np.floor((data["lo"].min() - 0.05) * 20) / 20) if data["lo"].notna().any() else -0.15
     fig, axes = plt.subplots(2, 2, figsize=style.size("full", 0.78), sharex=True, sharey=True)
     for ax, (q, title) in zip(axes.ravel(), QUESTIONNAIRES.items()):
         note = data[(data["questionnaire"] == q) & (data["line"] == "note")].set_index("band").reindex(bands)
@@ -134,7 +135,7 @@ def figure1b(horizon: pd.DataFrame, results: Path) -> None:
         counts = horizon[(horizon["questionnaire"] == q) & (horizon["line"] == "note")].set_index("band")["n"]
         for x, band in zip(ticks, bands):
             if counts.get(band, 0) >= SHOWN["note"]:
-                ax.text(x, -0.15, f"n={int(counts[band])}", transform=ax.get_xaxis_transform(), ha="center",
+                ax.text(x, -0.13, f"n={int(counts[band])}", transform=ax.get_xaxis_transform(), ha="center",
                         va="top", fontsize=style.SIZE["note"])
         style.zero_line(ax)
         for edge in edges:
@@ -142,9 +143,8 @@ def figure1b(horizon: pd.DataFrame, results: Path) -> None:
         ax.set_xlim(0, max(ticks[-1], data["median_weeks"].max() if len(data) else 0) + 2)
         ax.set_xticks(ticks, labels)
         ax.tick_params(axis="x", length=0, labelbottom=True)
-        ax.set_ylim(-0.15, top)
-        yticks = [t for t in (0, 0.2, 0.4, 0.6, 0.8) if t < top]
-        ax.set_yticks(yticks, [style.r(t, 1) if t else "0" for t in yticks])
+        style.r_ticks(ax, bottom, top, 0.2, axis="y")
+        ax.set_ylim(bottom, top)
         ax.set_title(title)
     fig.supylabel("Partial r", fontsize=style.SIZE["label"], fontweight="bold")
     fig.supxlabel("Weeks to later survey", fontsize=style.SIZE["label"], fontweight="bold")
@@ -199,7 +199,13 @@ def figure2(bins: pd.DataFrame, concurrent: pd.DataFrame | None, results: Path) 
     fig.supxlabel("Self-report", fontsize=style.SIZE["label"], fontweight="bold")
     fig.supylabel("LLM rating", fontsize=style.SIZE["label"], fontweight="bold")
     fig.tight_layout(h_pad=1.5, w_pad=2)
-    save(fig, bins, results, "figure2")
+    data = bins
+    if concurrent is not None:
+        printed = concurrent[(concurrent["version"] == config.PRIMARY_VERSION) & (concurrent["score"] == "item sum")]
+        printed = printed[["questionnaire", "n", "r", "r_adjusted"]].rename(
+            columns={"n": "agreement_n", "r": "agreement_r", "r_adjusted": "agreement_partial_r"})
+        data = bins.merge(printed, on="questionnaire", how="left")
+    save(fig, data, results, "figure2")
 
 
 def figure2_points(inputs: Path, outputs: Path, concurrent: pd.DataFrame | None) -> None:
@@ -246,17 +252,18 @@ def figure3(concurrent: pd.DataFrame, results: Path) -> None:
                     color=style.GROUPS[k], marker="o", markersize=4.5, lw=1.6, elinewidth=1, zorder=3)
         last = rows["r_adjusted"].dropna()
         if len(last):
-            ends.append((title.split(" (")[1].rstrip(")"), last.iloc[-1]))
+            ends.append((title.split(" (")[1].rstrip(")"), last.iloc[-1], style.GROUPS[k]))
     top = max(0.8, np.ceil((data["hi_adjusted"].max() + 0.02) * 10) / 10) if data["hi_adjusted"].notna().any() else 0.8
     bottom = min(0, np.floor((data["lo_adjusted"].min() - 0.02) * 10) / 10) if data["lo_adjusted"].notna().any() else 0
-    placed = np.array([y for _, y in ends])
+    placed = np.array([y for _, y, _ in ends])
     for a, b in zip(np.argsort(placed), np.argsort(placed)[1:]):
         placed[b] = max(placed[b], placed[a] + 0.05 * (top - bottom) / 0.8)
-    for (name, _), y in zip(ends, placed):
-        ax.text(len(VERSIONS) - 1 + 0.25, y, name, va="center", fontsize=style.SIZE["tick"])
+    for (name, _, color), y in zip(ends, placed):
+        ax.plot([len(VERSIONS) - 1 + 0.18, len(VERSIONS) - 1 + 0.32], [y, y], color=color, lw=1.8, clip_on=False)
+        ax.text(len(VERSIONS) - 1 + 0.36, y, name, va="center", fontsize=style.SIZE["tick"])
     ax.set_xticks(x, VERSIONS.values())
     ax.tick_params(axis="x", length=0)
-    ax.set_xlim(-0.4, len(VERSIONS) - 0.4)
+    ax.set_xlim(-0.4, len(VERSIONS) - 0.4)                              # end labels sit outside, unclipped
     ax.set_ylim(bottom, top)
     style.r_ticks(ax, bottom, top, 0.2, axis="y")
     label = ax.set_ylabel("Partial r", labelpad=20)
@@ -266,11 +273,13 @@ def figure3(concurrent: pd.DataFrame, results: Path) -> None:
     box = label.get_window_extent().transformed(fig.transFigure.inverted())
     fig.text(box.x1 + 0.003, (box.y0 + box.y1) / 2, style.DEMOGRAPHICS, rotation=90, ha="left", va="center",
              fontsize=style.SIZE["legend"])
-    save(fig, data, results, "figure3")
+    save(fig, data[["version", "questionnaire", "n_adjusted", "r_adjusted", "lo_adjusted", "hi_adjusted"]], results,
+         "figure3")
 
 
 def figure4(ideation: pd.DataFrame, results: Path) -> None:
     groups = {"all": "All participants", "no ideation at baseline": "No ideation at baseline"}
+    without = {"all": "baseline PANSI\u2212 + demographics", "no ideation at baseline": "demographics"}
     data = ideation.set_index(["group", "wave"])
     keys = [(g, w) for g in groups for w in WAVES if (g, w) in data.index]
     fig, ax = plt.subplots(figsize=style.size("full", 0.5))
@@ -289,8 +298,8 @@ def figure4(ideation: pd.DataFrame, results: Path) -> None:
         gain = f"+{style.r(row['gain'])}" if pd.notna(row["gain"]) and row["gain"] >= 0 else style.r(row["gain"])
         ax.text(1.0, y, f"{gain}{star}\n({style.ci(row['lo'], row['hi'])})", transform=ax.get_yaxis_transform(),
                 ha="left", va="center", fontsize=style.SIZE["note"], linespacing=1.2)
-        labels.append(f"{groups[key[0]]}, {WAVES[key[1]].lower()}\n{int(row['events'])} of {int(row['n'])} "
-                      f"with ideation")
+        labels.append(f"{groups[key[0]]}, {WAVES[key[1]].lower()}\nwithout: {without[key[0]]}\n"
+                      f"{int(row['events'])} of {int(row['n'])} with ideation")
     ax.text(1.0, len(keys) - 0.45, "Gain (95% CI)", transform=ax.get_yaxis_transform(), ha="left", va="bottom",
             fontsize=style.SIZE["note"], fontweight="bold")
     ax.set_yticks(ys, labels)
@@ -330,35 +339,48 @@ def table1(table: pd.DataFrame, results: Path) -> None:
     get = {s: table[table["sample"] == s].set_index(["characteristic", "category"]) for s in samples}
     rows, bold = [], set()
 
-    def count(characteristic, category, label):
+    def count(characteristic, category, label, indent="   "):
         cells = []
         for s in samples:
-            if (characteristic, category) in get[s].index:
-                row = get[s].loc[(characteristic, category)]
-                cells.append(f"{int(row['n']):,} ({'<1' if row['pct'] < 0.5 else f'{row['pct']:.0f}'})")
+            row = get[s].loc[(characteristic, category)] if (characteristic, category) in get[s].index else None
+            if row is None or row["n"] == 0:
+                cells.append("0 (0)")
+            elif pd.isna(row["pct"]):
+                cells.append(f"{int(row['n']):,} (\u2013)")
             else:
-                cells.append("0")
-        rows.append([f"   {label}", *cells])
+                cells.append(f"{int(row['n']):,} ({'<1' if row['pct'] < 0.5 else f'{row['pct']:.0f}'})")
+        rows.append([f"{indent}{label}", *cells])
 
     def mean(characteristic, label, with_n=False):
         cells = []
         for s in samples:
-            if (characteristic, "") not in get[s].index:
+            row = get[s].loc[(characteristic, "")] if (characteristic, "") in get[s].index else None
+            if row is None or pd.isna(row["mean"]):
                 cells.append("\u2013")
                 continue
-            row = get[s].loc[(characteristic, "")]
             text = (f"{row['mean']:,.0f} ({row['sd']:,.0f})" if row["mean"] > 100
                     else f"{row['mean']:.1f} ({row['sd']:.1f})")
             cells.append(text + (f"; n={int(row['n']):,}" if with_n else ""))
         rows.append([label, *cells])
 
+    def categories(characteristic, order=None):
+        """Every category in either sample: those in `order` first (case ignored), then the rest as found."""
+        present = list(dict.fromkeys(c for s in samples if characteristic in get[s].index.get_level_values(0)
+                                     for c in get[s].loc[characteristic].index))
+        first = [c for o in (order or []) for c in present if c.lower() == o.lower()]
+        return first + [c for c in present if c not in first]
+
     def group(characteristic, label, order=None, names=None):
         bold.add(len(rows))
         rows.append([label, *[""] * len(samples)])
-        present = list(dict.fromkeys(c for s in samples if characteristic in get[s].index.get_level_values(0)
-                                     for c in get[s].loc[characteristic].index))
-        for category in [c for c in (order or []) if c in present] + [c for c in present if c not in (order or [])]:
-            count(characteristic, category, (names or {}).get(category, category))
+        lower = {k.lower(): v for k, v in (names or {}).items()}
+        for category in categories(characteristic, order):
+            count(characteristic, category, lower.get(category.lower(), category))
+
+    def yes_no(characteristic, label, indent="   "):
+        rows.append([f"{indent}{label}", *[""] * len(samples)])
+        for category in categories(characteristic, ["Yes", "No", "Missing"]):
+            count(characteristic, category, category, indent + "   ")
 
     mean("Age, y", "Age, y, mean (SD)")
     group("Gender", "Gender, n (%)")
@@ -368,23 +390,27 @@ def table1(table: pd.DataFrame, results: Path) -> None:
     group("Department type", "Care setting, n (%)", list(SETTINGS), SETTINGS)
     bold.add(len(rows))
     rows.append(["Intake note", *[""] * len(samples)])
-    count("Note written with ambient AI scribe", "Yes", "Ambient AI scribe, n (%)")
+    yes_no("Note written with ambient AI scribe", "Ambient AI scribe, n (%)")
     mean("Note length, words", "   Length, words, mean (SD)")
     bold.add(len(rows))
     rows.append(["Baseline survey, mean (SD)", *[""] * len(samples)])
     for name, q in BASELINES.items():
         mean(f"Baseline {name}", f"   {QUESTIONNAIRES[q]}", with_n=q == "pcl5")
-    count("Any suicidal ideation at baseline", "Yes", "Any suicidal ideation, n (%)")
+    yes_no("Any suicidal ideation at baseline", "Any suicidal ideation, n (%)")
     bold.add(len(rows))
     rows.append(["Later survey completed, n (%)", *[""] * len(samples)])
     for wave in ("week 6", "week 18", "month 12"):
-        count(f"Completed {wave} survey after the note", "Yes", wave[0].upper() + wave[1:])
+        yes_no(f"Completed {wave} survey after the note", wave[0].upper() + wave[1:])
     names = {"analysis": "Analysis sample", "all index notes": "All index notes"}
     header = [""]
     for s in samples:
         n = get[s].loc[("Participants", ""), "n"] if ("Participants", "") in get[s].index else np.nan
         header.append(f"{names[s]}\n(n={int(n):,})" if pd.notna(n) else names[s])
     style.table(rows, header, results / "table1", widths=[0.52, *[0.48 / len(samples)] * len(samples)], bold=bold)
+
+
+def count_text(n) -> str:
+    return "\u2013" if pd.isna(n) else f"{int(n):,}"
 
 
 def table2(concurrent: pd.DataFrame, results: Path) -> None:
@@ -395,8 +421,8 @@ def table2(concurrent: pd.DataFrame, results: Path) -> None:
         if q not in data.index:
             continue
         row = data.loc[q]
-        rows.append([title, f"{int(row['n']):,}", f"{style.r(row['r'])} ({style.ci(row['lo'], row['hi'])})",
-                     f"{int(row['n_adjusted']):,}",
+        rows.append([title, count_text(row["n"]), f"{style.r(row['r'])} ({style.ci(row['lo'], row['hi'])})",
+                     count_text(row["n_adjusted"]),
                      f"{style.r(row['r_adjusted'])} ({style.ci(row['lo_adjusted'], row['hi_adjusted'])})"])
     style.table(rows, ["", "n", "r (95% CI)", "n", "Partial r (95% CI)"], results / "table2",
                 widths=[0.34, 0.10, 0.23, 0.10, 0.23])
@@ -425,7 +451,9 @@ def efigure1(agreement: pd.DataFrame, interaction: pd.DataFrame, results: Path) 
     left.set_title("Agreement")
     right.set_title("Prediction")
     for ax in (left, right):
-        ax.xaxis.set_major_formatter(lambda v, _: style.r(v, 1) if abs(v) > 1e-9 else "0")
+        low, high = ax.get_xlim()
+        style.r_ticks(ax, low, high, 0.1 if high - low <= 0.8 else 0.2)
+        ax.set_xlim(low, high)
     left.set_xlabel("Partial r")
     right.set_xlabel("Score \u00d7 ambient (SD)")
     for ax, levels in ((left, types), (right, WAVES)):
@@ -447,7 +475,7 @@ def tables(table1: pd.DataFrame | None, concurrent: pd.DataFrame | None) -> str:
         rows = table1[table1["sample"] == "analysis"].fillna({"category": ""}).set_index(["characteristic", "category"])
         lines += ["| Characteristic | Value |", "|---|---|"]
         lines.append(f"| Participants | {rows.loc[('Participants', ''), 'n'] if ('Participants', '') in rows.index else ''} |")
-        for name in ["Age, y", *[f"Baseline {n}" for n in QUESTIONNAIRES.values()], "Note length, words"]:
+        for name in ["Age, y", *[f"Baseline {n}" for n in BASELINES], "Note length, words"]:
             if (name, "") in rows.index:
                 row = rows.loc[(name, "")]
                 lines.append(f"| {name}, mean (SD) | {row['mean']:.1f} ({row['sd']:.1f}) |")

@@ -49,7 +49,7 @@ Every setting is in [config.py](config.py); the input tables are described in [d
 
 ## Results
 
-Figures and tables from the study data. The values each figure plots are in `results/<figure>_data.csv`, and each table's cells in `results/<table>.csv`.
+Figures and tables from the study data. The values each one shows are in `results/<name>_data.csv`.
 
 ---
 ### Participants

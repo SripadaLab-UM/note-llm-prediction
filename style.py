@@ -65,6 +65,8 @@ def r(value, digits: int = 2) -> str:
     if value is None or not np.isfinite(value):
         return "–"
     text = f"{value:.{digits}f}"
+    if float(text) == 0:
+        text = text.lstrip("-")
     if abs(value) < 1:
         text = text.replace("0.", ".", 1)
     return text.replace("-", MINUS)
@@ -103,8 +105,8 @@ def sublabel(fig, label, text: str) -> None:
 
 def table(rows: list[list[str]], header: list[str], out, widths: list[float] | None = None,
           bold: set[int] = frozenset(), width: str = "full") -> None:
-    """Three-rule table as PDF and PNG, and its cells as CSV. First column left, the rest right; rows in `bold`
-    (0-based) are group headings; a first cell starting with spaces is indented."""
+    """Three-rule table as PDF and PNG, and its cells as <out>_data.csv. First column left, the rest right; rows in
+    `bold` (0-based) are group headings; each three leading spaces in a first cell indent it one level."""
     ncol = len(header)
     widths = widths or [0.34] + [0.66 / (ncol - 1)] * (ncol - 1)
     head_lines = max(h.count("\n") + 1 for h in header)
@@ -127,13 +129,13 @@ def table(rows: list[list[str]], header: list[str], out, widths: list[float] | N
     for k, row in enumerate(rows):
         yy = y + line * (k + 0.5) + line * 0.15
         for x, w, text in zip(xs, widths, row):
-            indent = 0.02 if not x and text.startswith(" ") else 0
+            indent = 0.02 * ((len(text) - len(text.lstrip(" "))) // 3) if not x else 0
             ax.text(x + w - 0.008 if x else indent, yy, text if x else text.strip(), ha="right" if x else "left",
                     va="center_baseline", fontsize=SIZE["table"], fontweight="bold" if k in bold else "normal")
     y += line * len(rows) + line * 0.3
     ax.plot([0, 1], [y, y], color=INK, lw=1.1)
     save(fig, out)
-    with open(Path(out).with_suffix(".csv"), "w", newline="") as f:
+    with open(Path(out).parent / f"{Path(out).stem}_data.csv", "w", newline="") as f:
         csv.writer(f).writerows([[c.replace("\n", " ") for c in header], *[[c.strip() for c in row] for row in rows]])
 
 

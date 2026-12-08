@@ -15,11 +15,13 @@ QUESTIONNAIRES = list(step.QUESTIONNAIRES)
 
 def _outputs(folder):
     est = dict(n=100, r=0.3, lo=0.1, hi=0.5, p=0.01)
-    pd.DataFrame([dict(sample=s, questionnaire=q, wave=w, covariates=c, **est)
+    adjusted = dict(n=90, r=0.2, lo=0.05, hi=0.35, p=0.02)                  # differs from the raw r on purpose
+    pd.DataFrame([dict(sample=s, questionnaire=q, wave=w, covariates=c,
+                       **{**est, **({"r": 0.25} if s == "baseline before the note" else {})})
                   for s in ("analysis", "baseline before the note") for q in QUESTIONNAIRES for w in step.WAVES
                   for c in ("own baseline", "+ demographics")]).to_csv(folder / "prediction.csv", index=False)
     pd.DataFrame([dict(version=v, questionnaire=q, score="item sum", **est,
-                       **{f"{k}_adjusted": val for k, val in est.items()})
+                       **{f"{k}_adjusted": val for k, val in adjusted.items()})
                   for v in step.VERSIONS for q in QUESTIONNAIRES]).to_csv(folder / "concurrent.csv", index=False)
     pd.DataFrame([dict(questionnaire=q, bin=d, n=10, self_report=d, llm=d / 2, llm_lo=d / 2 - 1,
                        llm_hi=d / 2 + 1, fit_intercept=0, fit_slope=0.5,
@@ -34,8 +36,11 @@ def _outputs(folder):
         folder / "ideation.csv", index=False)
     pd.DataFrame([dict(sample="analysis", characteristic="Participants", category="", n=100),
                   dict(sample="analysis", characteristic="Age, y", category="", n=100, mean=35.2, sd=14.9),
+                  dict(sample="analysis", characteristic="Baseline PHQ-9", category="", n=100, mean=9.1, sd=5.0),
                   dict(sample="analysis", characteristic="Department type", category="BHCC", n=40, pct=40.0),
-                  dict(sample="analysis", characteristic="Department type", category="RUB Clinics", n=60, pct=60.0),
+                  dict(sample="analysis", characteristic="Department type", category="RUB clinics", n=60, pct=60.0),
+                  *[dict(sample="analysis", characteristic="Note written with ambient AI scribe", category=c, n=n,
+                         pct=n) for c, n in (("No", 90), ("Missing", 10), ("Yes", 0))],
                   dict(sample="all index notes", characteristic="Participants", category="", n=150)]).to_csv(
         folder / "table1.csv", index=False)
 
@@ -52,19 +57,47 @@ def test_each_figure_and_its_data(tmp_path, monkeypatch):
     assert set(figure1a["covariates"]) == {"+ demographics"} and len(figure1a) == 2 * 4 * 2
     figure1b = pd.read_csv(results / "figure1b_data.csv")             # baseline bands under 100 people: not drawn
     assert set(figure1b["line"]) == {"note"} and len(figure1b) == 4 * len(config.HORIZON_BANDS)
-    assert len(pd.read_csv(results / "figure2_data.csv")) == 40
+    figure2 = pd.read_csv(results / "figure2_data.csv")
+    assert len(figure2) == 40 and set(figure2["agreement_partial_r"]) == {0.2} and set(figure2["agreement_n"]) == {100}
+    assert list(pd.read_csv(results / "figure3_data.csv").columns) == [
+        "version", "questionnaire", "n_adjusted", "r_adjusted", "lo_adjusted", "hi_adjusted"]
     assert len(pd.read_csv(results / "figure4_data.csv")) == 4
-    table1 = pd.read_csv(results / "table1.csv", keep_default_na=False)
+    table1 = pd.read_csv(results / "table1_data.csv", keep_default_na=False)
     assert list(table1.columns[1:]) == ["Analysis sample (n=100)", "All index notes (n=150)"]
-    settings = list(table1.iloc[:, 0])
-    assert settings.index("RUB Clinics (psychiatry)") < settings.index("BHCC (primary care)")   # fixed order
-    assert table1.set_index(table1.columns[0]).loc["BHCC (primary care)"].tolist() == ["40 (40)", "0"]
-    table2 = pd.read_csv(results / "table2.csv")
-    assert table2.iloc[0, 0] == "Depression (PHQ-9)" and table2.iloc[0, 2] == ".30 (.10 to .50)"
+    rows = table1.set_index(table1.columns[0])
+    labels = list(rows.index)
+    assert labels.index("RUB Clinics (psychiatry)") < labels.index("BHCC (primary care)")   # fixed order, any case
+    assert rows.loc["BHCC (primary care)"].tolist() == ["40 (40)", "0 (0)"]
+    assert labels[labels.index("Ambient AI scribe, n (%)") + 1:][:3] == ["Yes", "No", "Missing"]
+    assert rows.loc["Missing"].tolist()[0] == "10 (10)" and rows.loc["Yes"].tolist()[0] == "0 (0)"
+    assert rows.loc["Depression (PHQ-9)"].tolist() == ["9.1 (5.0)", "\u2013"]
+    table2 = pd.read_csv(results / "table2_data.csv")
+    assert table2.iloc[0].tolist()[:1] + table2.iloc[0].tolist()[2:] == [
+        "Depression (PHQ-9)", ".30 (.10 to .50)", 90, ".20 (.05 to .35)"]
     tables = (results / "tables.md").read_text()
-    assert "PHQ-9) | 100 | 0.30 [0.10, 0.50]" in tables
+    assert "PHQ-9) | 100 | 0.30 [0.10, 0.50] | 90 | 0.20 [0.05, 0.35]" in tables
     assert "| Participants | 100 |" in tables and "| Age, y, mean (SD) | 35.2 (14.9) |" in tables
+    assert "| Baseline PHQ-9, mean (SD) | 9.1 (5.0) |" in tables
     assert config.PRIMARY_VERSION in step.VERSIONS
+
+
+def test_step05_table_survives_when_results_is_the_outputs_folder(tmp_path, monkeypatch):
+    _outputs(tmp_path)
+    monkeypatch.setattr("sys.argv", ["10_figures.py", str(tmp_path), str(tmp_path)])
+    step.main()
+    step.main()
+    assert "sample" in pd.read_csv(tmp_path / "table1.csv").columns
+
+
+def test_figure1a_draws_each_sample_in_its_color_and_row(tmp_path):
+    prediction = pd.DataFrame([dict(sample=s, questionnaire=q, wave=w, covariates="+ demographics", n=100,
+                                    r=0.3 if s == "analysis" else 0.25, lo=0.1, hi=0.5, p=0.01)
+                               for s in step.SAMPLES for q in QUESTIONNAIRES for w in step.WAVES])
+    ax = _figure(step.figure1a, prediction, tmp_path)["fig"].axes[0]
+    top = len(QUESTIONNAIRES) - 1
+    points = {(round(l.get_ydata()[0], 2), l.get_color()): l.get_xdata()[0] for l in ax.lines if l.get_marker() == "o"}
+    assert points[(top + step.SUB[0], step.style.GROUPS[0])] == 0.3
+    assert points[(top + step.SUB[1], step.style.GROUPS[1])] == 0.25
 
 
 def test_bins_keep_ties_together_and_carry_the_fit(monkeypatch):
@@ -173,12 +206,17 @@ def test_figure3_primary_label_and_partial_r(tmp_path):
     assert len(ys) and np.allclose(ys, 0.2)
     labels = [text.get_text() for text in drawn["fig"].texts]
     assert any("demographics" in text for text in labels)
+    bars = [c for c in drawn["ax"].containers if hasattr(c, "lines") and len(c.lines[2])]
+    ends = np.concatenate([np.asarray(c.lines[2][0].get_segments())[:, :, 1] for c in bars])
+    assert np.allclose(ends.min(axis=1), 0.1) and np.allclose(ends.max(axis=1), 0.3)
+    keys = [l for l in drawn["ax"].lines if not l.get_clip_on()]
+    assert sorted(l.get_color() for l in keys) == sorted(step.style.GROUPS[:4])
 
 
 def test_number_format_has_no_leading_zero_and_a_true_minus():
     assert step.style.r(-0.1) == "\u2212.10" and step.style.r(0.42) == ".42" and step.style.r(1.0) == "1.00"
     assert step.style.p(0.0004) == "<.001" and step.style.p_text(0.024) == "p = .024"
-    assert step.style.r(np.nan) == "\u2013"
+    assert step.style.r(np.nan) == "\u2013" and step.style.r(-0.004) == ".00" and step.style.r(-0.04, 1) == ".0"
 
 
 def test_figure4_star_on_a_negative_gain(tmp_path):
@@ -224,3 +262,37 @@ def test_figure1b_breaks_the_line_at_a_hidden_band_and_bars_a_lone_point(tmp_pat
     assert any(len(c.lines[2][0].get_segments()) == 1 for c in bars)  # GAD-7: one band shown, with its interval
     open_band = _horizon(set())["median_weeks"].iloc[-1]
     assert axes[0].get_xticks()[-1] == pytest.approx(open_band)       # the open band's label at its median
+
+
+def test_figure1b_axis_holds_a_low_interval(tmp_path):
+    horizon = _horizon(set())
+    horizon.loc[0, ["r", "lo"]] = [-0.2, -0.42]
+    ax = _figure(step.figure1b, horizon, tmp_path)["ax"]
+    assert ax.get_ylim()[0] < -0.42 and all(t <= ax.get_ylim()[1] for t in ax.get_yticks())
+
+
+def test_efigure1_ticks_are_distinct(tmp_path):
+    agreement = pd.DataFrame([dict(note_type=t, questionnaire=q, n=100, r=0.3, lo=0.1, hi=0.5)
+                              for t in ("ambient AI", "traditional") for q in QUESTIONNAIRES])
+    interaction = pd.DataFrame([dict(wave=w, questionnaire=q, n=100, coef=0.01, lo=-0.12, hi=0.14)
+                                for w in step.WAVES for q in QUESTIONNAIRES])
+    fig = _figure(step.efigure1, agreement, interaction, tmp_path)["fig"]
+    for ax in fig.axes[:2]:
+        fig.canvas.draw()
+        labels = [t.get_text() for t in ax.get_xticklabels()]
+        assert len(labels) == len(set(labels)) > 1
+
+
+def test_figure4_row_names_the_model_without_the_score(tmp_path):
+    ideation = pd.DataFrame([dict(group=g, wave="week6", n=300, events=40, auc_without=0.6, auc_with=0.7, gain=0.1,
+                                  lo=0.0, hi=0.2, p=0.01, lrt_p=0.01) for g in ("all", "no ideation at baseline")])
+    labels = [t.get_text() for t in _figure(step.figure4, ideation, tmp_path)["ax"].get_yticklabels()]
+    assert "without: baseline PANSI\u2212 + demographics" in labels[0] and "without: demographics\n" in labels[1]
+
+
+def test_table2_with_a_missing_n(tmp_path):
+    concurrent = _concurrent()
+    concurrent["n_adjusted"] = np.nan
+    step.style.apply()
+    step.table2(concurrent, tmp_path)
+    assert (tmp_path / "table2_data.csv").exists()
