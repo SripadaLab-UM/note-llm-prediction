@@ -6,7 +6,7 @@ import pytest
 from joblib import parallel_backend
 import statsmodels.api as sm
 from scipy import stats as sp
-from sklearn.linear_model import LinearRegression, LogisticRegression
+from sklearn.linear_model import LinearRegression, LogisticRegression, LogisticRegressionCV
 from sklearn.metrics import get_scorer
 
 import config
@@ -38,7 +38,7 @@ def test_partial_r_without_covariates_is_pearson(data):
     pearson = sp.pearsonr(x, y)
     interval = pearson.confidence_interval()
     assert (result["r"], result["p"]) == pytest.approx((pearson.statistic, pearson.pvalue))
-    assert (result["lo"], result["hi"]) == pytest.approx((interval.low, interval.high))
+    assert (result["lo"], result["hi"]) == pytest.approx((interval.low, interval.high), abs=1e-6)   # pingouin: 6 dp
 
 
 def test_partial_r_ignores_an_empty_covariate(data):
@@ -130,6 +130,9 @@ def test_neg_log_loss_equals_scikit_learns():
     for C in (1e-6, 1.0, 1e4):
         model = LogisticRegression(C=C).fit(X, y)
         assert stats.neg_log_loss(model, X, y) == get_scorer("neg_log_loss")(model, X, y)
+    ours = LogisticRegressionCV(Cs=np.logspace(-4, 2, 13), cv=5, scoring=stats.neg_log_loss).fit(X, y)
+    theirs = LogisticRegressionCV(Cs=np.logspace(-4, 2, 13), cv=5, scoring="neg_log_loss").fit(X, y)
+    assert ours.C_ == theirs.C_ and np.array_equal(ours.scores_[1], theirs.scores_[1])
 
 
 def test_chosen_c_is_on_the_grid(quick):

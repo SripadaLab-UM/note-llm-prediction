@@ -188,21 +188,70 @@ def test_find_each_spans_feed_step03(notes_and_replies, tmp_path):
     assert word not in first.split() and counts["notes_changed"].ge(1).all()
 
 
-def test_grouped_experts_match_opf():
-    """Runs only where opf and a Privacy Filter checkpoint (OPF_CHECKPOINT) are installed."""
+BODY = ('Reports low mood most days for the past month, poor sleep with early waking, reduced appetite and trouble '
+        'concentrating at work. Denies current suicidal ideation, intent or plan. Some passive thoughts last week. '
+        'Drinks 2-3 beers on weekends. No drug use. Medications reviewed; sertraline 100 mg daily, tolerating well. '
+        "Mental status: alert, oriented, good eye contact, mood 'down', affect constricted, thought process linear. "
+        'Plan: continue sertraline, start CBT, sleep hygiene discussed, safety plan reviewed. ')
+STUDY_SPANS = [   # (note head, copies of BODY, note tail, spans found by the code that de-identified the study)
+    (('Patient: Sam Kowalski, 39 yo, MRN 91991861, seen 2/12/2025 at the Briarwood Health Center. Referred by Dr. '
+      'Priya Schmidt (765-555-8815). '),
+     2,
+     (' Lives with partner Carlos at 4277 Main St, Ann Arbor, MI 48111. Works at Meijer. Email '
+      'samkowalski@example.com. Follow up 12/27/2025 with Sam Smith, LMSW.'),
+     [('private_person', 9, 21),
+      ('account_number', 30, 42),
+      ('private_date', 49, 58),
+      ('private_person', 103, 120),
+      ('private_phone', 122, 134),
+      ('private_person', 1179, 1185),
+      ('private_address', 1189, 1222),
+      ('private_email', 1247, 1270),
+      ('private_person', 1298, 1307)]),
+    (('Patient: Sam Schmidt, 37 yo, MRN 81862359, seen 12/14/2024 at the UH South. Referred by Dr. Olga Jones '
+      '(693-555-7366). '),
+     3,
+     (' Lives with partner Olga at 3836 Main St, Ann Arbor, MI 48194. Works at Domino. Email '
+      'samschmidt@example.com. Follow up 5/17/2024 with Olga Okafor, LMSW.'),
+     [('private_person', 9, 20),
+      ('account_number', 29, 41),
+      ('private_date', 48, 58),
+      ('private_person', 88, 102),
+      ('private_phone', 104, 116),
+      ('private_person', 1672, 1676),
+      ('private_address', 1680, 1713),
+      ('private_email', 1738, 1760),
+      ('private_date', 1772, 1781),
+      ('private_person', 1787, 1798)]),
+    (('Patient: Tom Brown, 20 yo, MRN 14357440, seen 8/25/2024 at the Briarwood Health Center. Referred by Dr. '
+      'Jane Jones (845-555-6306). '),
+     1,
+     (' Lives with partner Dana at 9007 Huron Pkwy, Chelsea, MI 48124. Works at Meijer. Email '
+      'tombrown@example.com. Follow up 8/4/2024 with Jane Haddad, LMSW.'),
+     [('private_person', 9, 18),
+      ('account_number', 27, 39),
+      ('private_date', 46, 55),
+      ('private_person', 100, 114),
+      ('private_phone', 116, 128),
+      ('private_person', 662, 666),
+      ('private_address', 670, 704),
+      ('private_email', 729, 749),
+      ('private_person', 775, 786)]),
+]
+
+
+def test_filter_finds_the_study_spans():
+    """The filter as loaded here finds exactly the spans the study's de-identification found in these made-up notes
+    (that code also replaced the model's expert layer; the model as shipped, all bfloat16, differs in 5 of 40 such
+    notes). Runs only where opf and a Privacy Filter checkpoint (OPF_CHECKPOINT) are installed."""
     pytest.importorskip("opf")
     checkpoint = os.environ.get("OPF_CHECKPOINT")
     if not checkpoint:
         pytest.skip("OPF_CHECKPOINT not set")
-    from opf import OPF
-    note = ("Pt is a 34yo seen 03/14/2025, referred by Dr. Jane Smith (734-555-0199). MRN 12345678. Reports low mood. "
-            "Lives at 123 Main St, Ann Arbor. Email jsmith@example.com. Follow up 4/2/25 with Bob Jones.")
-    plain = OPF(model=checkpoint, device="cpu").redact(note).detected_spans
-    deid.grouped_experts()
-    grouped = deid.load(checkpoint).redact(note).detected_spans
-    assert [(s.label, s.start, s.end) for s in grouped] == [(s.label, s.start, s.end) for s in plain]
-    assert "Dr. Jane Smith" in deid.identifiers(grouped)
-
+    found = deid.load(checkpoint)
+    for head, copies, tail, expected in STUDY_SPANS:
+        spans = found.redact(head + BODY * copies + tail).detected_spans
+        assert [(s.label, s.start, s.end) for s in spans] == expected
 
 def test_find_each_without_any_identifiers(tmp_path):
     notes = pd.DataFrame({"person": ["S1"], "visit": ["V1"], "text": ["No names here."]})

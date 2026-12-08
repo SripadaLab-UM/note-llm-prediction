@@ -89,11 +89,6 @@ def fisher_difference(a: dict, b: dict, ka: int, kb: int) -> dict:
     return dict(r=float(r), lo=float(lo), hi=float(hi), p=p)
 
 
-def rank(Z: np.ndarray) -> int:
-    """Independent covariate columns in a design with intercept."""
-    return int(np.linalg.matrix_rank(np.column_stack([np.ones(len(Z)), Z]))) - 1 if len(Z) else 0
-
-
 def differences(sample: pd.DataFrame, tables: dict[str, pd.DataFrame]) -> pd.DataFrame:
     """Partial r within each note type and their difference: agreement given DEMOGRAPHICS; later self-report given
     step 07's "+ demographics" covariates."""
@@ -115,7 +110,8 @@ def differences(sample: pd.DataFrame, tables: dict[str, pd.DataFrame]) -> pd.Dat
             within, k = {}, {}
             for note_type, flag in NOTE_TYPES.items():
                 m = ambient == flag
-                within[note_type], k[note_type] = stats.partial_r(y[m], x[m], Z[m]), rank(Z[m])
+                within[note_type] = stats.partial_r(y[m], x[m], Z[m])
+                k[note_type] = within[note_type]["k"]
                 rows.append(dict(questionnaire=questionnaire, result=result, note_type=note_type,
                                  **{key: within[note_type][key] for key in ("n", "r", "lo", "hi", "p")}))
             rows.append(dict(questionnaire=questionnaire, result=result, note_type="difference", n=len(y),
