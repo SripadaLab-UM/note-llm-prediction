@@ -61,11 +61,13 @@ def test_rows_and_timing():
     assert rows[("Any suicidal ideation at baseline", "No")] == 1           # 8 is not
     assert rows[("Any suicidal ideation at baseline", "Missing")] == 1
     assert rows[("Completed week 6 survey after the note", "Yes")] == 2
+    assert not table["characteristic"].str.contains("month 12").any()       # month 12 is not reported
     assert rows[("Note written with ambient AI scribe", "Missing")] == 1
     assert ("Baseline PCL-5", "") in rows.index                              # absent measure: a row with n 0
     timing = times[times["sample"] == "analysis"].set_index("interval")
     assert (timing.loc["baseline to note", ["median", "q1", "q3"]] == [0.0, -10.0, 3.0]).all()
     assert timing.loc["note to week 6", "median"] == 35.0
+    assert "note to month 12" not in timing.index
     assert timing.loc["baseline before the note", "n"] == 1                   # C, on the note's day, does not count
     assert timing.loc["baseline, note, week 6, week 18 in order", "n"] == 1
 
