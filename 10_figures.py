@@ -163,10 +163,11 @@ def agreement_text(row) -> str:
     return f"r = {style.r(row['r'])}\npartial r = {style.r(row['r_adjusted'])}"
 
 
-def scatter_panel(ax, q: str, title: str, low: float, top: float, concurrent: pd.DataFrame | None) -> None:
+def scatter_panel(ax, q: str, title: str, low: float, top: float, concurrent: pd.DataFrame | None,
+                  score: str = "item sum") -> None:
     """Shared axes, the agreement text and n for one Figure 2 panel."""
     if concurrent is not None:
-        row = concurrent[(concurrent["version"] == config.PRIMARY_VERSION) & (concurrent["score"] == "item sum")
+        row = concurrent[(concurrent["version"] == config.PRIMARY_VERSION) & (concurrent["score"] == score)
                          & (concurrent["questionnaire"] == q)]
         if len(row):
             row = row.iloc[0]
@@ -428,41 +429,45 @@ def table2(concurrent: pd.DataFrame, results: Path) -> None:
                 widths=[0.34, 0.10, 0.23, 0.10, 0.23])
 
 
-def efigure1(agreement: pd.DataFrame, interaction: pd.DataFrame, results: Path) -> None:
+def efigure1(difference: pd.DataFrame, results: Path) -> None:
     qs = list(QUESTIONNAIRES)
     types = {"ambient AI": "Ambient AI note", "traditional": "Traditional note"}
-    fig, (left, right) = plt.subplots(1, 2, figsize=style.size("full", 0.6), sharey=True)
-    for ax in (left, right):
+    panels = {"agreement": "Agreement", **WAVES}
+    fig, axes = plt.subplots(1, len(panels), figsize=style.size("full", 0.6), sharey=True)
+    shown = difference[difference["note_type"].isin(types)]
+    low = min(-0.1, np.floor(shown["lo"].min() * 10) / 10) if shown["lo"].notna().any() else -0.1
+    high = max(0.9, np.ceil(shown["hi"].max() * 10) / 10) if shown["hi"].notna().any() else 0.9
+    for ax, (result, head) in zip(axes, panels.items()):
         forest_rows(ax, len(qs))
         style.zero_line(ax, axis="x")
-        ax.tick_params(axis="y", length=0)
-    for k, q in enumerate(qs):
-        y0 = len(qs) - 1 - k
-        for ax, frame, key, column, levels in ((left, agreement, "note_type", "r", types),
-                                               (right, interaction, "wave", "coef", WAVES)):
-            for off, (level, color) in zip(SUB, zip(levels, style.GROUPS)):
-                row = frame[(frame[key] == level) & (frame["questionnaire"] == q)]
-                if not len(row) or pd.isna(row[column].iloc[0]):
+        cell = difference[difference["result"] == result]
+        for k, q in enumerate(qs):
+            y0 = len(qs) - 1 - k
+            rows = cell[cell["questionnaire"] == q].set_index("note_type")
+            for off, (note_type, color) in zip(SUB, zip(types, style.GROUPS)):
+                if note_type not in rows.index or pd.isna(rows.loc[note_type, "r"]):
                     continue
-                row = row.iloc[0]
+                row = rows.loc[note_type]
                 ax.plot([row["lo"], row["hi"]], [y0 + off] * 2, color=color, lw=1.8)
-                ax.plot(row[column], y0 + off, "o", color=color, zorder=4)
-    left.set_yticks(range(len(qs)), [wrap(QUESTIONNAIRES[q]) for q in reversed(qs)])
-    left.set_title("Agreement")
-    right.set_title("Prediction")
-    for ax in (left, right):
-        low, high = ax.get_xlim()
-        style.r_ticks(ax, low, high, 0.1 if high - low <= 0.8 else 0.2)
+                ax.plot(row["r"], y0 + off, "o", color=color, zorder=4)
+            if "difference" in rows.index:
+                ax.text(1.04, y0, style.p(rows.loc["difference", "p"]), transform=ax.get_yaxis_transform(),
+                        ha="left", va="center", fontsize=style.SIZE["note"])
+        ax.text(1.04, len(qs) - 0.45, "p", transform=ax.get_yaxis_transform(), ha="left", va="bottom",
+                fontsize=style.SIZE["note"], fontweight="bold")
         ax.set_xlim(low, high)
-    left.set_xlabel("Partial r")
-    right.set_xlabel("Score \u00d7 ambient (SD)")
-    for ax, levels in ((left, types), (right, WAVES)):
-        ax.legend(handles=[Line2D([], [], color=c, marker="o", label=label)
-                           for label, c in zip(levels.values(), style.GROUPS)],
-                  loc="lower center", bbox_to_anchor=(0.5, 1.08), ncol=2)
+        style.r_ticks(ax, low, high, 0.1 if high - low <= 0.8 else 0.2 if high - low <= 1.2 else 0.4)
+        ax.set_xlim(low, high)
+        ax.tick_params(axis="y", length=0)
+        ax.set_title(head)
+    axes[0].set_yticks(range(len(qs)), [wrap(QUESTIONNAIRES[q]) for q in reversed(qs)])
+    fig.legend(handles=[Line2D([], [], color=c, marker="o", label=label)
+                        for label, c in zip(types.values(), style.GROUPS)],
+               loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2)
+    label = fig.supxlabel("Partial r", fontsize=style.SIZE["label"], fontweight="bold")
     fig.tight_layout(w_pad=2.5)
-    data = pd.concat([agreement.assign(result="agreement"), interaction.assign(result="interaction")])
-    save(fig, data, results, "efigure1")
+    style.sublabel(fig, label, "p: difference between note types (Fisher z)")
+    save(fig, difference, results, "efigure1")
 
 
 def r_text(row) -> str:
@@ -507,8 +512,7 @@ def main() -> None:
     a.results.mkdir(parents=True, exist_ok=True)
     style.apply()
     found = {name: read(a.outputs, f"{name}.csv") for name in
-             ("table1", "concurrent", "concurrent_bins", "prediction", "horizon", "ideation", "ambient_agreement",
-              "ambient_interaction")}
+             ("table1", "concurrent", "concurrent_bins", "prediction", "horizon", "ideation", "ambient_difference")}
     if found["table1"] is not None:
         table1(found["table1"], a.results)
     if found["prediction"] is not None:
@@ -524,8 +528,8 @@ def main() -> None:
         figure3(found["concurrent"], a.results)
     if found["ideation"] is not None:
         figure4(found["ideation"], a.results)
-    if found["ambient_agreement"] is not None and found["ambient_interaction"] is not None:
-        efigure1(found["ambient_agreement"], found["ambient_interaction"], a.results)
+    if found["ambient_difference"] is not None:
+        efigure1(found["ambient_difference"], a.results)
     if a.points:
         figure2_points(a.points, a.outputs, found["concurrent"])
     (a.results / "tables.md").write_text(tables(found["table1"], found["concurrent"]))

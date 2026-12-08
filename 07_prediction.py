@@ -3,11 +3,7 @@
 
     python 07_prediction.py <input folder> <step 01 output folder> <output folder>
 
-Partial r with later self-report under four nested covariate sets, also where the baseline survey came before
-the note. By time to the later survey (Figure 1B, every eligible note, week 6 and week 18 pooled): the note's partial
-r given the baseline survey, and the baseline survey's given the note, each also given the other covariates, the wave
-and both time gaps (baseline survey to note, note to later survey), in bands of days from the note or from the
-baseline survey to the later survey; a participant's earlier wave if both fall in one band.
+Partial r with later self-report beyond baseline, overall and by weeks from the note to the survey (Figure 1B).
 
 Writes to the output folder:
     prediction.csv  sample, questionnaire, wave, covariates, n, r, lo, hi, p, r2_without, r2_with, delta_r2
@@ -50,7 +46,8 @@ def fit(frame: pd.DataFrame, columns: list[str]) -> dict:
 
 
 def build(sample: pd.DataFrame, tables: dict[str, pd.DataFrame]) -> pd.DataFrame:
-    """One row per sample, questionnaire, wave and covariate set."""
+    """One row per sample, questionnaire, wave and covariate set: partial r with later self-report under four nested
+    covariate sets, also where the baseline survey came before the note."""
     people = sample[sample["analysis"]].merge(tables["participants"], on="person", how="left", validate="one_to_one")
     people = people.set_index("person")
     codes = demographic_codes(people)
@@ -78,7 +75,10 @@ def build(sample: pd.DataFrame, tables: dict[str, pd.DataFrame]) -> pd.DataFrame
 
 
 def horizon(sample: pd.DataFrame, tables: dict[str, pd.DataFrame]) -> pd.DataFrame:
-    """One row per questionnaire, line and band of config.HORIZON_BANDS."""
+    """One row per questionnaire, line and band of config.HORIZON_BANDS. Every eligible note, week 6 and week 18 pooled;
+    each partial r also given the other covariates, the wave and both time gaps (baseline survey to note, note to later
+    survey); bands of days from the note or from the baseline survey to the later survey; a participant's earlier wave
+    if both fall in one band."""
     people = sample[sample["eligible"]].merge(tables["participants"], on="person", how="left", validate="one_to_one")
     people = people.set_index("person")
     codes = demographic_codes(people)
