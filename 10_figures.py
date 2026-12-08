@@ -108,45 +108,52 @@ def figure1a(prediction: pd.DataFrame, results: Path) -> None:
 
 
 def figure1b(horizon: pd.DataFrame, results: Path) -> None:
+    bands = list(config.HORIZON_BANDS)
     edges = [low for low, _ in config.HORIZON_BANDS.values()][1:]
-    middles = [(low + (high if high is not None else low + 28)) / 2 / 7 for low, high in config.HORIZON_BANDS.values()]
-    labels = [band.replace(" weeks", "").replace("-", "–") for band in config.HORIZON_BANDS]
     data = horizon[horizon["n"] >= horizon["line"].map(SHOWN)].copy()
+    open_band = data[(data["band"] == bands[-1]) & (data["line"] == "note")]["median_weeks"]
+    ticks = [(low + high) / 2 / 7 if high is not None else (open_band.mean() if len(open_band) else (low + 28) / 7)
+             for low, high in config.HORIZON_BANDS.values()]              # an open band at its plotted median
+    labels = [band.replace(" weeks", "").replace("-", "\u2013") for band in bands]
     top = max(0.75, data["hi"].max() + 0.1) if data["hi"].notna().any() else 0.75
-    fig, axes = plt.subplots(2, 2, figsize=style.size("full", 0.72), sharex=True, sharey=True)
+    fig, axes = plt.subplots(2, 2, figsize=style.size("full", 0.78), sharex=True, sharey=True)
     for ax, (q, title) in zip(axes.ravel(), QUESTIONNAIRES.items()):
-        note = data[(data["questionnaire"] == q) & (data["line"] == "note")].sort_values("median_weeks")
+        note = data[(data["questionnaire"] == q) & (data["line"] == "note")].set_index("band").reindex(bands)
         ax.fill_between(note["median_weeks"], note["lo"], note["hi"], color=style.LLM, alpha=style.BAND_ALPHA, lw=0,
-                        zorder=2)
+                        zorder=2)                                          # a hidden band breaks the line
         ax.plot(note["median_weeks"], note["r"], "-o", color=style.LLM, zorder=4)
+        shown = note["r"].notna().to_numpy()
+        alone = shown & ~np.r_[False, shown[:-1]] & ~np.r_[shown[1:], False]
+        ax.errorbar(note["median_weeks"][alone], note["r"][alone], yerr=[(note["r"] - note["lo"])[alone],
+                    (note["hi"] - note["r"])[alone]], fmt="none", color=style.LLM, zorder=3)
         base = data[(data["questionnaire"] == q) & (data["line"] == "baseline survey")]
         ax.errorbar(base["median_weeks"], base["r"], yerr=[base["r"] - base["lo"], base["hi"] - base["r"]], fmt="o",
                     color=style.SURVEY, zorder=3)
         for x, hi, n in zip(base["median_weeks"], base["hi"], base["n"]):
             ax.text(x, hi + 0.025, f"n={int(n)}", ha="center", va="bottom", fontsize=style.SIZE["note"])
         counts = horizon[(horizon["questionnaire"] == q) & (horizon["line"] == "note")].set_index("band")["n"]
-        for x, band in zip(middles, config.HORIZON_BANDS):
+        for x, band in zip(ticks, bands):
             if counts.get(band, 0) >= SHOWN["note"]:
                 ax.text(x, -0.15, f"n={int(counts[band])}", transform=ax.get_xaxis_transform(), ha="center",
                         va="top", fontsize=style.SIZE["note"])
         style.zero_line(ax)
         for edge in edges:
             ax.axvline(edge / 7, color=style.GRID, lw=0.8, zorder=0)
-        ax.set_xlim(0, max(middles[-1], data["median_weeks"].max() if len(data) else 0) + 2)
-        ax.set_xticks(middles, labels)
+        ax.set_xlim(0, max(ticks[-1], data["median_weeks"].max() if len(data) else 0) + 2)
+        ax.set_xticks(ticks, labels)
         ax.tick_params(axis="x", length=0, labelbottom=True)
         ax.set_ylim(-0.15, top)
-        ticks = [t for t in (0, 0.2, 0.4, 0.6, 0.8) if t < top]
-        ax.set_yticks(ticks, [style.r(t, 1) if t else "0" for t in ticks])
+        yticks = [t for t in (0, 0.2, 0.4, 0.6, 0.8) if t < top]
+        ax.set_yticks(yticks, [style.r(t, 1) if t else "0" for t in yticks])
         ax.set_title(title)
     fig.supylabel("Partial r", fontsize=style.SIZE["label"], fontweight="bold")
     fig.supxlabel("Weeks to later survey", fontsize=style.SIZE["label"], fontweight="bold")
     fig.legend(handles=[Line2D([], [], color=style.LLM, marker="o",
-                               label="Intake note, controlling for baseline survey + covariates + time gaps "
-                                     "(baseline to note, note to follow-up)"),
+                               label="Intake note, weeks from the note; controlling for baseline survey + covariates"
+                                     "\n+ time gaps (baseline to note, note to follow-up)"),
                         Line2D([], [], color=style.SURVEY, marker="o", lw=0,
-                               label="Baseline survey, controlling for intake note + covariates + time gaps "
-                                     "(baseline to note, baseline to follow-up)")],
+                               label="Baseline survey, weeks from the baseline survey; controlling for intake note"
+                                     "\n+ covariates + time gaps (baseline to note, baseline to follow-up)")],
                loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=1)
     fig.tight_layout(h_pad=2.2, w_pad=1.5)
     save(fig, data, results, "figure1b")

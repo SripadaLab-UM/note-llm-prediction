@@ -206,3 +206,21 @@ def test_points_with_one_self_report_value(tmp_path, monkeypatch):
     monkeypatch.setattr("sys.argv", ["10_figures.py", str(tmp_path), str(tmp_path / "results"), "--points", "in"])
     step.main()
     assert (tmp_path / "figure2_points.png").stat().st_size > 0
+
+
+def _horizon(hidden):
+    return pd.DataFrame([dict(questionnaire=q, line="note", band=band, median_weeks=(low + 10) / 7,
+                              n=30 if (q, band) in hidden else 80, r=0.2, lo=0.05, hi=0.35, p=0.01)
+                         for q in QUESTIONNAIRES for band, (low, _) in config.HORIZON_BANDS.items()])
+
+
+def test_figure1b_breaks_the_line_at_a_hidden_band_and_bars_a_lone_point(tmp_path):
+    bands = list(config.HORIZON_BANDS)
+    hidden = {("phq9", bands[1]), ("gad7", bands[0]), ("gad7", bands[2]), ("gad7", bands[3])}
+    axes = _figure(step.figure1b, _horizon(hidden), tmp_path)["fig"].axes
+    line = [l for l in axes[0].lines if len(l.get_ydata()) == len(bands)][0]
+    assert np.isnan(np.asarray(line.get_ydata(), float)[1])           # PHQ-9: no line across the hidden band
+    bars = [c for c in axes[1].containers if hasattr(c, "lines") and len(c.lines[2])]
+    assert any(len(c.lines[2][0].get_segments()) == 1 for c in bars)  # GAD-7: one band shown, with its interval
+    open_band = _horizon(set())["median_weeks"].iloc[-1]
+    assert axes[0].get_xticks()[-1] == pytest.approx(open_band)       # the open band's label at its median
