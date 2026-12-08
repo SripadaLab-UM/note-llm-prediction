@@ -28,9 +28,9 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import statsmodels.api as sm
 from scipy import optimize
 from scipy import stats as sps
-from scipy.linalg import qr
 from sklearn.utils.parallel import Parallel, delayed
 
 import config
@@ -64,43 +64,29 @@ def matrix(values, n: int) -> np.ndarray:
     return values.reshape(n, -1) if values.ndim == 1 else values
 
 
-def rank(Z: np.ndarray) -> int:
-    """Independent covariate columns in a design with intercept."""
-    return int(np.linalg.matrix_rank(np.column_stack([np.ones(len(Z)), Z]))) - 1 if len(Z) else 0
-
-
 def partial(y, x, Z) -> dict:
     """stats.partial_r, blank unless n > k + 5 (k = independent covariate columns)."""
     y, x = np.asarray(y, float), np.asarray(x, float)
-    Z = matrix(Z, len(y))
-    result = stats.partial_r(y, x, Z) if len(y) > rank(Z) + 5 else dict(r=np.nan, p=np.nan, lo=np.nan, hi=np.nan)
+    result = stats.partial_r(y, x, matrix(Z, len(y)))
+    if len(y) <= result["k"] + 5:
+        result = dict(r=np.nan, p=np.nan, lo=np.nan, hi=np.nan)
     return dict(n=len(y), **{k: result[k] for k in ("r", "lo", "hi", "p")})
 
 
-def basis(D: np.ndarray, tol: float = 1e-10) -> np.ndarray:
-    """An independent set of D's columns (QR with column pivoting), in their original order."""
-    _, r, pivot = qr(D, mode="economic", pivoting=True)
-    d = np.abs(np.diag(r))
-    keep = int(np.sum(d > tol * d[0])) if len(d) else 0
-    return D[:, np.sort(pivot[:keep])]
-
-
 def interaction_p(y, x, Z, M) -> float:
-    """F test of x * M (x centered) added to y ~ Z + x + M."""
+    """F test of x * M (x centered) added to y ~ Z + x + M (statsmodels compare_f_test)."""
     y, x = np.asarray(y, float), np.asarray(x, float)
     M = matrix(M, len(y))
     M = M[:, np.ptp(M, axis=0) > 0] if len(M) else M
     if M.shape[1] == 0:
         return np.nan
     Z = matrix(Z, len(y))
-    base = basis(np.column_stack([np.ones(len(y)), Z, x, M]))
-    full = basis(np.column_stack([np.ones(len(y)), Z, x, M, M * (x - x.mean())[:, None]]))
-    q, df = full.shape[1] - base.shape[1], len(y) - full.shape[1]
-    if q <= 0 or df <= 0:
+    design = lambda *parts: np.column_stack([np.ones(len(y)), stats.independent(np.column_stack(parts), len(y))])
+    base = sm.OLS(y, design(Z, x, M)).fit()
+    full = sm.OLS(y, design(Z, x, M, M * (x - x.mean())[:, None])).fit()
+    if full.df_model <= base.df_model or full.df_resid <= 0:
         return np.nan
-    rss = lambda D: float(np.sum((y - D @ np.linalg.lstsq(D, y, rcond=None)[0]) ** 2))
-    f = (rss(base) - rss(full)) / q / (rss(full) / df)
-    return float(sps.f.sf(max(f, 0.0), q, df))
+    return float(full.compare_f_test(base)[1])
 
 
 def dummies(values: pd.Series) -> np.ndarray:
@@ -129,8 +115,8 @@ def psr(v: np.ndarray, Z: np.ndarray) -> np.ndarray:
     from statsmodels.miscmodels.ordinal_model import OrderedModel
     levels = np.unique(v)
     codes = np.searchsorted(levels, v)
-    D = Z[:, np.ptp(Z, axis=0) > 0] if Z.size else np.zeros((len(v), 0))
-    D = basis(D - D.mean(axis=0)) if D.shape[1] else D        # no implicit constant
+    D = stats.independent(Z, len(v))
+    D = D - D.mean(axis=0)                                    # no implicit constant
     fit = OrderedModel(codes, D, distr="logit").fit(method="bfgs", disp=False, maxiter=5000)
     if not fit.mle_retvals.get("converged", False):
         raise ValueError("ordered logit did not converge")
@@ -236,12 +222,13 @@ def pansi_floor(study: Study) -> pd.DataFrame:
             row = dict(sample=sample, questionnaire=questionnaire, wave=wave, **partial(y, x, Z),
                        share_at_floor=float(np.mean(y == floor)) if len(y) else np.nan, ordinal_spearman=np.nan,
                        **blank)
-            if len(y) > rank(Z) + 5:
+            columns = stats.independent(Z, len(y)).shape[1]
+            if len(y) > columns + 5:
                 try:
                     row["ordinal_spearman"] = float(np.corrcoef(psr(quantile_bins(x), Z), psr(y, Z))[0, 1])
                 except (np.linalg.LinAlgError, ValueError):
                     pass                                        # an ordered logit not fitted stays blank
-            if questionnaire == "pansi_neg" and len(y) > rank(Z) + 5:
+            if questionnaire == "pansi_neg" and len(y) > columns + 5:
                 own = frame[f"{measure}_baseline"].to_numpy()
                 for label, chosen in (("no_ideation", own <= floor), ("ideation", own > floor)):
                     result = partial(y[chosen], x[chosen], Z[chosen])

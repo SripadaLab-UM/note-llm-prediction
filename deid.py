@@ -21,41 +21,8 @@ def identifiers(spans) -> list[str]:
     return sorted({s.text for s in spans if s.text and s.text.strip()}, key=lambda t: (-len(t), t))
 
 
-def grouped_experts() -> None:
-    """Replace opf's CPU expert layer with one that runs each expert once on all its tokens (same result, minutes
-    faster per note)."""
-    import torch
-    import torch.nn.functional as F
-    from opf._model import model as M
-
-    def forward(self, x):
-        if x.dim() != 3:
-            raise ValueError("MLPBlock expects batched 3D tensor input")
-        shape = x.shape[:-1]
-        t = self.norm(x).reshape(-1, x.shape[-1])
-        gate = F.linear(t.float(), self.gate.weight.float(), self.gate.bias.float())
-        top = torch.topk(gate, k=self.experts_per_token, dim=-1, sorted=True)
-        weights = torch.nn.functional.softmax(top.values, dim=1) / self.experts_per_token
-        tokens, chosen = t.float(), top.indices
-        out = torch.zeros((t.shape[0], t.shape[1]), dtype=torch.float32)
-        flat_expert = chosen.reshape(-1)
-        flat_token = torch.arange(t.shape[0]).repeat_interleave(chosen.shape[1])
-        flat_weight = weights.reshape(-1)
-        for e in torch.unique(flat_expert).tolist():
-            sel = flat_expert == e
-            rows = flat_token[sel]
-            h = tokens[rows] @ self.mlp1_weight[e].float() + self.mlp1_bias[e].float()
-            h = M.swiglu(h, limit=self.swiglu_limit, packed=self.packed_geglu)
-            o = h @ self.mlp2_weight[e].float() + self.mlp2_bias[e].float()
-            out.index_add_(0, rows, o * flat_weight[sel][:, None])
-        out = out * self.experts_per_token
-        return x + out.to(x.dtype).reshape(*shape, -1)
-
-    M.MLPBlock.forward = forward
-
-
 def load(checkpoint: Path):
-    """The filter on CPU, weights in float32 except the expert matrices (kept bfloat16, cast per expert when used)."""
+    """The filter on CPU, weights in float32 except the expert matrices (bfloat16, as stored)."""
     from opf import OPF
     found = OPF(model=str(checkpoint), device="cpu")
     for name, p in found.get_runtime().model.named_parameters():
@@ -68,7 +35,6 @@ def _start(checkpoint: Path, threads: int) -> None:
     global _filter
     import torch
     torch.set_num_threads(threads)
-    grouped_experts()
     _filter = load(checkpoint)
 
 

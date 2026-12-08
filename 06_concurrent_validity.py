@@ -16,6 +16,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from statsmodels.stats.weightstats import DescrStatsW
 
 import config
 import schema
@@ -92,10 +93,9 @@ def bins(sample: pd.DataFrame, tables: dict[str, pd.DataFrame], score: str = "it
         fit = {f"fit_{key}": value for key, value in stats.line(both["own"], both["llm"]).items() if key != "n"}
         both = both.assign(bin=pd.qcut(both["own"], DECILES, labels=False, duplicates="drop") + 1)
         for number, group in both.groupby("bin"):
-            half = 1.96 * group["llm"].std() / np.sqrt(len(group))
+            lo, hi = DescrStatsW(group["llm"].to_numpy(float)).zconfint_mean() if len(group) > 1 else (np.nan, np.nan)
             rows.append(dict(questionnaire=questionnaire, bin=int(number), n=len(group),
-                             self_report=group["own"].mean(), llm=group["llm"].mean(),
-                             llm_lo=group["llm"].mean() - half, llm_hi=group["llm"].mean() + half, **fit))
+                             self_report=group["own"].mean(), llm=group["llm"].mean(), llm_lo=lo, llm_hi=hi, **fit))
     return pd.DataFrame(rows, columns=["questionnaire", "bin", "n", "self_report", "llm", "llm_lo", "llm_hi", *FIT])
 
 

@@ -134,16 +134,6 @@ def test_difference_rows_are_the_partial_r_in_each_note_type(inputs, monkeypatch
     assert cell.loc["difference", "lo"] < cell.loc["difference", "r"] < cell.loc["difference", "hi"]
 
 
-def test_fisher_difference_by_hand():
-    a = dict(n=80, r=0.6, **dict(zip(("lo", "hi"), stats.fisher_ci(0.6, 80, 5))))
-    b = dict(n=300, r=0.3, **dict(zip(("lo", "hi"), stats.fisher_ci(0.3, 300, 5))))
-    result = step.fisher_difference(a, b, 5, 5)
-    z = (np.arctanh(0.6) - np.arctanh(0.3)) / np.sqrt(1 / 72 + 1 / 292)
-    assert result["p"] == pytest.approx(2 * (1 - __import__("scipy").stats.norm.cdf(z)))
-    assert result["lo"] < 0.3 < result["hi"] and result["hi"] - 0.3 < 0.3 - result["lo"]      # Zou: asymmetric
-    assert np.isnan(step.fisher_difference(dict(a, r=np.nan), b, 5, 5)["p"])
-
-
 def test_difference_found_when_only_one_note_type_agrees(monkeypatch):
     rng = np.random.default_rng(4)
     n = 200

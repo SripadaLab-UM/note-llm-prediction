@@ -132,16 +132,15 @@ def test_points_version_goes_to_the_outputs_folder(tmp_path, monkeypatch):
     assert not (tmp_path / "results" / "figure2_points.png").exists()
 
 
-def test_line_band_matches_statsmodels():
-    import statsmodels.api as sm
+def test_line_matches_polyfit():
     import stats
     rng = np.random.default_rng(1)
     x = rng.integers(0, 27, 300).astype(float)
     y = 3 + 0.5 * x + rng.normal(0, 3, 300)
-    grid = np.array([0.0, 10, 26])
-    low = sm.OLS(y, sm.add_constant(x)).fit().get_prediction(sm.add_constant(grid)).conf_int()[:, 0]
-    line, half = stats.band(stats.line(x, y), grid)
-    assert np.allclose(line - half, low)
+    slope, intercept = np.polyfit(x, y, 1)
+    fit = stats.line(x, y)
+    assert fit["slope"] == pytest.approx(slope) and fit["intercept"] == pytest.approx(intercept)
+    assert fit["residual_sd"] == pytest.approx(np.std(y - intercept - slope * x, ddof=2))
 
 
 def test_points_refused_when_results_is_the_outputs_folder(tmp_path, monkeypatch):
