@@ -49,22 +49,24 @@ Every setting is in [config.py](config.py); the input tables are described in [d
 
 ## Results
 
-Figures from the study data. The values each one plots are in `results/<figure>_data.csv`; participant characteristics and agreement are in [results/tables.md](results/tables.md).
+Figures and tables from the study data. The values each figure plots are in `results/<figure>_data.csv`, and each table's cells in `results/<table>.csv`.
 
 ---
-### Prediction of later self-report beyond all baseline measures
+### Participants
+
+![Table 1](results/table1.png)
+
+---
+### Prediction of later self-report beyond all baseline measures, and by time to the later survey
 
 ![Figure 1](results/figure1.png)
-
----
-### Prediction by time to the later survey
-
-![Figure 1B](results/figure1b.png)
 
 ---
 ### Concurrent validity of LLM ratings
 
 ![Figure 2](results/figure2.png)
+
+![Table 2](results/table2.png)
 
 ---
 ### Agreement with baseline self-report across note versions
@@ -156,6 +158,7 @@ python 03_deidentify.py synthetic/data outputs outputs --run-filter privacy-filt
 | [08_suicidal_ideation.py](08_suicidal_ideation.py) | language-model score and later suicidal ideation (AUC gain) |
 | [09_ambient.py](09_ambient.py) | results by note type (ambient AI documentation or not) |
 | [10_figures.py](10_figures.py) | figures, the values each plots, and summary tables |
+| [style.py](style.py) | figure and table style: type, colors, sizes, number formats |
 | [results/](results) | figures and tables from the study data |
 | [synthetic/make_synthetic.py](synthetic/make_synthetic.py) | made-up input folder |
 | [tests/](tests) | tests |

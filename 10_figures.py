@@ -3,16 +3,19 @@
 
     python 10_figures.py <step outputs folder> <results folder> [--points <input folder>]
 
-Reads steps 05-09's outputs, skipping figures without inputs; --points writes figure2_points.png to outputs only.
+Reads steps 05-09's outputs, skipping figures without inputs; --points writes figure2_points to outputs only. Each
+figure as PNG (300 dpi) and PDF at the printed size, with the values it plots in <name>_data.csv.
 
 Writes to the results folder:
-    figure1.png, figure1_data.csv   prediction beyond baseline (step 07)
-    figure1b.png, figure1b_data.csv prediction by time to the later survey (step 07)
-    figure2.png, figure2_data.csv   LLM score by bin of the baseline self-report (step 06)
-    figure3.png, figure3_data.csv   agreement with the baseline self-report by note version (step 06)
-    figure4.png, figure4_data.csv   prediction of later suicidal ideation (step 08); * likelihood-ratio p < .05
-    efigure1.png, efigure1_data.csv results by note type (step 09)
-    tables.md                       participant summary (step 05) and agreement at the primary version (step 06)
+    figure1         Figure 1: figure1a over figure1b
+    figure1a        prediction beyond baseline (step 07)
+    figure1b        prediction by time to the later survey (step 07)
+    figure2         LLM rating by bin of the baseline self-report (step 06)
+    figure3         agreement with the baseline self-report by note version (step 06)
+    figure4         prediction of later suicidal ideation (step 08); * likelihood-ratio p < .05
+    efigure1        results by note type (step 09)
+    table1, table2  participant characteristics (step 05), agreement at the primary version (step 06); also CSV
+    tables.md       the same two tables as text
 """
 import argparse
 import importlib
@@ -23,34 +26,38 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
-from matplotlib.ticker import MaxNLocator  # noqa: E402
 import pandas as pd  # noqa: E402
+from matplotlib.lines import Line2D  # noqa: E402
+from matplotlib.ticker import MaxNLocator  # noqa: E402
 
 import config  # noqa: E402
+import schema  # noqa: E402
 import stats  # noqa: E402
+import style  # noqa: E402
 from inputs import read_inputs  # noqa: E402
 
-QUESTIONNAIRES = {"phq9": "PHQ-9", "gad7": "GAD-7", "pcl5": "PCL-5", "pansi_neg": "PANSI negative"}
-VERSIONS = {"raw": "Raw note", "regex": "Basic regex", "rules": "Regex + rules", "llm_rules": "LLM + rules",
-            "llm_rules_deid": "LLM + rules,\nde-identified", "no_assessment_deid": "No assessment,\nde-identified"}
+QUESTIONNAIRES = {"phq9": "Depression (PHQ-9)", "gad7": "Anxiety (GAD-7)", "pcl5": "PTSD (PCL-5)",
+                  "pansi_neg": "Suicidal ideation (PANSI−)"}
+VERSIONS = {"raw": "Raw", "regex": "Regex", "rules": "Regex\n+ rules", "llm_rules": "LLM\n+ rules",
+            "llm_rules_deid": "De-\nidentified", "no_assessment_deid": "No\nassessment"}
 WAVES = {"week6": "Week 6", "week18": "Week 18"}
-SAMPLES = {"analysis": "All", "baseline before the note": "Baseline survey before the note"}
-TEAL, BLUE, PURPLE, ORANGE = "#1d625f", "#2a6db0", "#6a4c93", "#c46a17"   # the draft's colors
-LINES = {"phq9": TEAL, "gad7": BLUE, "pcl5": PURPLE, "pansi_neg": ORANGE}
-WITHOUT, BAND = "#bfbfb8", "#edf1f0"
-TEXT, MUTED, GRID, AXIS = "#1d1f21", "#6b7178", "#e6e8eb", "#b8bdc3"
-DPI = 200
+SAMPLES = {"analysis": "All participants", "baseline before the note": "Baseline survey before the note"}
 SHOWN = {"note": 60, "baseline survey": 100}   # Figure 1B draws a band with at least this many people
+SUB = (0.19, -0.19)                            # two estimates per forest row: upper and lower
+SEPARATOR = "#bfbfbf"
 
 
-def style() -> None:
-    plt.rcParams.update({"font.family": ["Helvetica Neue", "Helvetica", "Arial", "DejaVu Sans"], "font.size": 8,
-                         "axes.titlesize": 10, "axes.titleweight": "bold", "axes.labelsize": 9,
-                         "axes.labelweight": "bold", "axes.edgecolor": AXIS, "axes.labelcolor": TEXT,
-                         "text.color": TEXT, "xtick.color": TEXT, "ytick.color": MUTED, "axes.spines.top": False,
-                         "axes.spines.right": False, "axes.grid": True, "axes.grid.axis": "y", "grid.color": GRID,
-                         "grid.linewidth": 0.8, "legend.frameon": False, "savefig.facecolor": "white",
-                         "figure.facecolor": "white"})
+def wrap(title: str) -> str:
+    """Narrow row labels: 'Depression\n(PHQ-9)', 'Suicidal\nideation\n(PANSI-)'."""
+    return title.replace(" (", "\n(").replace("Suicidal ideation", "Suicidal\nideation")
+
+
+def forest_rows(ax, n_rows: int) -> None:
+    ax.set_ylim(-0.6, n_rows - 0.4)
+    ax.set_yticks([])
+    ax.spines["left"].set_visible(False)
+    for k in range(n_rows - 1):
+        ax.axhline(k + 0.5, color=SEPARATOR, lw=0.6, zorder=0)
 
 
 def read(folder: Path, name: str) -> pd.DataFrame | None:
@@ -58,148 +65,133 @@ def read(folder: Path, name: str) -> pd.DataFrame | None:
     return pd.read_csv(path) if path.exists() else None
 
 
-def short(value: float) -> str:
-    """.14, -.05: two decimals without the leading zero."""
-    return "–" if pd.isna(value) else f"{value:.2f}".replace("0.", ".", 1)
-
-
-def spread(values, gap: float) -> np.ndarray:
-    """Label heights at least `gap` apart, in the order of the values."""
-    out = np.asarray(values, dtype=float)
-    order = np.argsort(out)
-    for below, above in zip(order, order[1:]):
-        out[above] = max(out[above], out[below] + gap)
-    return out
-
-
-def bars(ax, x, rows, color, width, label) -> None:
-    """Bars with 95% CI whiskers and the value above each whisker."""
-    ax.bar(x, rows["value"], width, color=color, edgecolor="white", linewidth=1, label=label, zorder=2)
-    ax.errorbar(x, rows["value"], yerr=[rows["value"] - rows["lo"], rows["hi"] - rows["value"]], fmt="none",
-                ecolor=TEXT, elinewidth=0.8, capsize=2, zorder=3)
-    for xi, (value, hi) in zip(x, zip(rows["value"], rows["hi"])):
-        if pd.notna(value):
-            ax.annotate(short(value), (xi, np.nanmax([hi, value, 0])), xytext=(0, 3), textcoords="offset points",
-                        ha="center", va="bottom", fontsize=7, color=MUTED)
-
-
-def square(ax, top: float) -> None:
-    """Same scale on x and y, both from 0 to `top`."""
-    ax.set_xlim(0, top)
-    ax.set_ylim(0, top)
-    ax.set_aspect("equal", adjustable="box")
-    locator = MaxNLocator(5, integer=True)
-    ax.xaxis.set_major_locator(locator)
-    ax.yaxis.set_major_locator(locator)
-
-
-def draw_fit(ax, fit: dict, low: float, high: float) -> None:
-    """The least-squares line from low to high, with its 95% confidence band."""
-    x = np.linspace(low, high, 50)
-    y, half = stats.band(fit, x)
-    ax.fill_between(x, y - half, y + half, color=TEXT, alpha=0.12, linewidth=0, zorder=1)
-    ax.plot(x, y, color=TEXT, linewidth=1.2, zorder=2)
-
-
-def r_lines(ax, concurrent: pd.DataFrame | None, q: str) -> None:
-    """r, demographics-adjusted r and n under the panel, at config.PRIMARY_VERSION."""
-    if concurrent is None:
-        return
-    r = concurrent[(concurrent["version"] == config.PRIMARY_VERSION) & (concurrent["questionnaire"] == q)
-                   & (concurrent["score"] == "item sum")]
-    if not len(r):
-        return
-    r = r.iloc[0]
-    lines = [(f"r = {short(r['r'])} [{short(r['lo'])}, {short(r['hi'])}]", TEXT, "normal"),
-             (f"adjusted r = {short(r['r_adjusted'])} [{short(r['lo_adjusted'])}, {short(r['hi_adjusted'])}]", TEAL,
-              "bold"),
-             (f"n = {r['n']:.0f}", MUTED, "normal")]
-    for i, (text, color, weight) in enumerate(lines):
-        ax.annotate(text, (0.5, 0), xycoords="axes fraction", xytext=(0, -36 - 11 * i), textcoords="offset points",
-                    ha="center", va="top", color=color, fontweight=weight, fontsize=7.5)
-
-
 def save(fig, data: pd.DataFrame, results: Path, name: str) -> None:
-    fig.savefig(results / f"{name}.png", dpi=DPI, bbox_inches="tight")
-    plt.close(fig)
+    style.save(fig, results / name)
     data.to_csv(results / f"{name}_data.csv", index=False)
 
 
-def figure1(prediction: pd.DataFrame, results: Path) -> None:
+def figure1a(prediction: pd.DataFrame, results: Path) -> None:
     data = prediction[prediction["covariates"] == "+ demographics"].copy()
-    fig, axes = plt.subplots(1, len(WAVES), figsize=(10, 3.6), sharey=True)
-    position = np.arange(len(QUESTIONNAIRES))
-    for ax, (wave, title) in zip(axes, WAVES.items()):
-        here = data[data["wave"] == wave]
-        for offset, (sample, color) in zip((-0.18, 0.18), zip(SAMPLES, (TEAL, PURPLE))):
-            rows = here[here["sample"] == sample].set_index("questionnaire").reindex(list(QUESTIONNAIRES))
-            bars(ax, position + offset, rows.rename(columns={"r": "value"}), color, 0.34, SAMPLES[sample])
-        n = here.pivot(index="questionnaire", columns="sample", values="n").reindex(index=list(QUESTIONNAIRES),
-                                                                                   columns=list(SAMPLES))
-        ticks = [f"{name}\nn = " + " / ".join("–" if pd.isna(v) else f"{v:.0f}" for v in n.loc[q])
-                 for q, name in QUESTIONNAIRES.items()]
-        ax.set_xticks(position, ticks)
-        ax.axhline(0, color=MUTED, linewidth=0.8)
-        ax.set_title(title)
-    axes[0].set_ylabel("Partial r")
-    axes[-1].legend(loc="upper right")
-    axes[0].margins(y=0.15)
-    fig.tight_layout()
-    save(fig, data, results, "figure1")
+    qs = list(QUESTIONNAIRES)
+    fig, axes = plt.subplots(1, len(WAVES), figsize=style.size("full", 0.5), sharey=True)
+    for ax, (wave, head) in zip(axes, WAVES.items()):
+        forest_rows(ax, len(qs))
+        for k, q in enumerate(qs):
+            y0 = len(qs) - 1 - k
+            for off, (sample, color) in zip(SUB, zip(SAMPLES, style.GROUPS)):
+                row = data[(data["sample"] == sample) & (data["questionnaire"] == q) & (data["wave"] == wave)]
+                if not len(row) or pd.isna(row["r"].iloc[0]):
+                    continue
+                row = row.iloc[0]
+                ax.plot([row["lo"], row["hi"]], [y0 + off] * 2, color=color, lw=1.8)
+                ax.plot(row["r"], y0 + off, "o", color=color, zorder=4)
+                ax.text(1.17, y0 + off, f"{int(row['n']):,}", transform=ax.get_yaxis_transform(), ha="right",
+                        va="center", fontsize=style.SIZE["note"])
+        ax.text(1.17, len(qs) - 0.45, "n", transform=ax.get_yaxis_transform(), ha="right", va="bottom",
+                fontsize=style.SIZE["note"], fontweight="bold")
+        style.zero_line(ax, axis="x")
+        low = min(-0.15, np.floor(data["lo"].min() * 20) / 20 - 0.05) if data["lo"].notna().any() else -0.15
+        high = max(0.45, np.ceil(data["hi"].max() * 20) / 20 + 0.05) if data["hi"].notna().any() else 0.45
+        ax.set_xlim(low, high)
+        style.r_ticks(ax, low + 0.05, high, 0.1 if high - low <= 0.7 else 0.2)
+        ax.set_title(head)
+    axes[0].set_yticks(range(len(qs)), [wrap(QUESTIONNAIRES[q]) for q in reversed(qs)])
+    for ax in axes:
+        ax.tick_params(axis="y", length=0)
+    fig.legend(handles=[Line2D([], [], color=c, marker="o", label=label)
+                        for label, c in zip(SAMPLES.values(), style.GROUPS)],
+               loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2)
+    label = fig.supxlabel("Partial r", fontsize=style.SIZE["label"], fontweight="bold")
+    fig.tight_layout(w_pad=4)
+    style.sublabel(fig, label, style.CONTROLS)
+    save(fig, data, results, "figure1a")
 
 
 def figure1b(horizon: pd.DataFrame, results: Path) -> None:
     edges = [low for low, _ in config.HORIZON_BANDS.values()][1:]
     middles = [(low + (high if high is not None else low + 28)) / 2 / 7 for low, high in config.HORIZON_BANDS.values()]
+    labels = [band.replace(" weeks", "").replace("-", "–") for band in config.HORIZON_BANDS]
     data = horizon[horizon["n"] >= horizon["line"].map(SHOWN)].copy()
-    fig, axes = plt.subplots(2, 2, figsize=(8, 6), sharex=True, sharey=True)
-    for ax, (q, name) in zip(axes.ravel(), QUESTIONNAIRES.items()):
+    top = max(0.75, data["hi"].max() + 0.1) if data["hi"].notna().any() else 0.75
+    fig, axes = plt.subplots(2, 2, figsize=style.size("full", 0.72), sharex=True, sharey=True)
+    for ax, (q, title) in zip(axes.ravel(), QUESTIONNAIRES.items()):
         note = data[(data["questionnaire"] == q) & (data["line"] == "note")].sort_values("median_weeks")
-        ax.fill_between(note["median_weeks"], note["lo"], note["hi"], color=BLUE, alpha=0.18, linewidth=0, zorder=1)
-        ax.plot(note["median_weeks"], note["r"], "-o", color=BLUE, markersize=4, zorder=3, label="Note")
+        ax.fill_between(note["median_weeks"], note["lo"], note["hi"], color=style.LLM, alpha=style.BAND_ALPHA, lw=0,
+                        zorder=2)
+        ax.plot(note["median_weeks"], note["r"], "-o", color=style.LLM, zorder=4)
         base = data[(data["questionnaire"] == q) & (data["line"] == "baseline survey")]
         ax.errorbar(base["median_weeks"], base["r"], yerr=[base["r"] - base["lo"], base["hi"] - base["r"]], fmt="o",
-                    color=MUTED, markersize=4, elinewidth=1.2, zorder=2, label="Baseline survey")
+                    color=style.SURVEY, zorder=3)
         for x, hi, n in zip(base["median_weeks"], base["hi"], base["n"]):
-            ax.annotate(f"n = {n:.0f}", (x, hi), xytext=(0, 3), textcoords="offset points", ha="center", va="bottom",
-                        fontsize=7, color=MUTED)
+            ax.text(x, hi + 0.025, f"n={int(n)}", ha="center", va="bottom", fontsize=style.SIZE["note"])
         counts = horizon[(horizon["questionnaire"] == q) & (horizon["line"] == "note")].set_index("band")["n"]
-        ax.set_xticks(middles, list(config.HORIZON_BANDS))
         for x, band in zip(middles, config.HORIZON_BANDS):
-            ax.annotate(f"n = {counts.get(band, 0):.0f}", (x, 0), xycoords=("data", "axes fraction"), xytext=(0, -18),
-                        textcoords="offset points", ha="center", va="top", fontsize=7, color=MUTED)
+            if counts.get(band, 0) >= SHOWN["note"]:
+                ax.text(x, -0.15, f"n={int(counts[band])}", transform=ax.get_xaxis_transform(), ha="center",
+                        va="top", fontsize=style.SIZE["note"])
+        style.zero_line(ax)
         for edge in edges:
-            ax.axvline(edge / 7, color=GRID, linewidth=0.8, zorder=0)
-        ax.axhline(0, color=MUTED, linewidth=0.8)
-        ax.set_xlim(0, max(middles[-1], data["median_weeks"].max()) + 2)
+            ax.axvline(edge / 7, color=style.GRID, lw=0.8, zorder=0)
+        ax.set_xlim(0, max(middles[-1], data["median_weeks"].max() if len(data) else 0) + 2)
+        ax.set_xticks(middles, labels)
         ax.tick_params(axis="x", length=0, labelbottom=True)
-        ax.set_title(name)
-    fig.supylabel("Partial r", fontsize=9, fontweight="bold")
-    fig.supxlabel("Weeks to the later survey", fontsize=9, fontweight="bold")
-    handles, labels = axes[0, 0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2)
-    fig.tight_layout(h_pad=2.5)
+        ax.set_ylim(-0.15, top)
+        ticks = [t for t in (0, 0.2, 0.4, 0.6, 0.8) if t < top]
+        ax.set_yticks(ticks, [style.r(t, 1) if t else "0" for t in ticks])
+        ax.set_title(title)
+    fig.supylabel("Partial r", fontsize=style.SIZE["label"], fontweight="bold")
+    fig.supxlabel("Weeks to later survey", fontsize=style.SIZE["label"], fontweight="bold")
+    fig.legend(handles=[Line2D([], [], color=style.LLM, marker="o",
+                               label="Intake note, controlling for baseline survey + covariates + time gaps "
+                                     "(baseline to note, note to follow-up)"),
+                        Line2D([], [], color=style.SURVEY, marker="o", lw=0,
+                               label="Baseline survey, controlling for intake note + covariates + time gaps "
+                                     "(baseline to note, baseline to follow-up)")],
+               loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=1)
+    fig.tight_layout(h_pad=2.2, w_pad=1.5)
     save(fig, data, results, "figure1b")
 
 
+def agreement_text(row) -> str:
+    return f"r = {style.r(row['r'])}\npartial r = {style.r(row['r_adjusted'])}"
+
+
+def scatter_panel(ax, q: str, title: str, low: float, top: float, concurrent: pd.DataFrame | None) -> None:
+    """Shared axes, the agreement text and n for one Figure 2 panel."""
+    if concurrent is not None:
+        row = concurrent[(concurrent["version"] == config.PRIMARY_VERSION) & (concurrent["score"] == "item sum")
+                         & (concurrent["questionnaire"] == q)]
+        if len(row):
+            row = row.iloc[0]
+            ax.text(0.04, 0.96, agreement_text(row), transform=ax.transAxes, va="top", fontsize=style.SIZE["tick"],
+                    linespacing=1.4)
+            ax.text(0.96, 0.04, f"n={int(row['n']):,}", transform=ax.transAxes, ha="right", va="bottom",
+                    fontsize=style.SIZE["note"])
+    ax.set_xlim(low, top)
+    ax.set_ylim(low, top)
+    ax.set_aspect("equal")
+    for axis in (ax.xaxis, ax.yaxis):
+        axis.set_major_locator(MaxNLocator(5, integer=True))
+    ax.set_title(title)
+
+
 def figure2(bins: pd.DataFrame, concurrent: pd.DataFrame | None, results: Path) -> None:
-    fig, axes = plt.subplots(1, len(QUESTIONNAIRES), figsize=(10, 3.4))
-    for ax, (q, name) in zip(axes, QUESTIONNAIRES.items()):
+    fig, axes = plt.subplots(2, 2, figsize=style.size("full", 0.92))
+    for ax, (q, title) in zip(axes.ravel(), QUESTIONNAIRES.items()):
         rows = bins[bins["questionnaire"] == q]
+        low = schema.MEASURES[config.OWN_BASELINE[q]][0]
+        top = 1.05 * max(rows["self_report"].max(), rows["llm_hi"].max()) if len(rows) else 1
         if len(rows):
-            fit = {key: rows[f"fit_{key}"].iloc[0] for key in ("intercept", "slope", "x_mean", "x_ss", "residual_sd")}
-            draw_fit(ax, fit | {"n": rows["n"].sum()}, rows["self_report"].min(), rows["self_report"].max())
-            ax.errorbar(rows["self_report"], rows["llm"], yerr=[rows["llm"] - rows["llm_lo"],
-                                                                 rows["llm_hi"] - rows["llm"]],
-                        fmt="o", color=TEAL, ecolor=TEAL, elinewidth=1, capsize=0, markersize=4.5,
-                        markeredgecolor="white", markeredgewidth=0.8, zorder=3)
-            square(ax, 1.05 * max(rows["self_report"].max(), rows["llm_hi"].max()))
-        ax.set_title(name)
-        ax.set_xlabel("Self-report")
-        ax.grid(axis="x", color=GRID, linewidth=0.8)
-        r_lines(ax, concurrent, q)
-    axes[0].set_ylabel("LLM score")
-    fig.tight_layout()
+            fit = rows.iloc[0]
+            x0, x1 = rows["self_report"].min(), rows["self_report"].max()
+            ax.plot([x0, x1], [fit["fit_intercept"] + fit["fit_slope"] * x0, fit["fit_intercept"] + fit["fit_slope"] * x1],
+                    color=style.LLM, lw=1.4, zorder=2)
+            ax.errorbar(rows["self_report"], rows["llm"], yerr=[rows["llm"] - rows["llm_lo"], rows["llm_hi"] - rows["llm"]],
+                        fmt="o", color=style.LLM, zorder=3)
+        scatter_panel(ax, q, title, low, top, concurrent)
+    fig.supxlabel("Self-report", fontsize=style.SIZE["label"], fontweight="bold")
+    fig.supylabel("LLM rating", fontsize=style.SIZE["label"], fontweight="bold")
+    fig.tight_layout(h_pad=1.5, w_pad=2)
     save(fig, bins, results, "figure2")
 
 
@@ -210,129 +202,230 @@ def figure2_points(inputs: Path, outputs: Path, concurrent: pd.DataFrame | None)
     tables = read_inputs(inputs, ["participants", "llm_items", "llm_global"])
     sample = pd.read_csv(outputs / "sample.csv", dtype={"person": str, "visit": str}, keep_default_na=False,
                          na_values=[""])
-    fig, axes = plt.subplots(1, len(QUESTIONNAIRES), figsize=(10, 3.4))
     people = step06.pairs(sample, tables)
-    for ax, (q, name) in zip(axes, QUESTIONNAIRES.items()):
+    fig, axes = plt.subplots(2, 2, figsize=style.size("full", 0.92))
+    for ax, (q, title) in zip(axes.ravel(), QUESTIONNAIRES.items()):
         both = people.get(q, pd.DataFrame(columns=["own", "llm"]))
+        low = schema.MEASURES[config.OWN_BASELINE[q]][0]
+        top = 1.05 * max(both["own"].max(), both["llm"].max()) if len(both) else 1
         if len(both) > 2:
             jitter = np.random.default_rng(0).uniform(-0.3, 0.3, len(both))    # whole-number scores stack otherwise
-            ax.scatter(both["own"] + jitter, both["llm"], s=6, color=TEAL, alpha=0.3, linewidths=0, zorder=2)
+            ax.scatter(both["own"] + jitter, both["llm"], s=6, color=style.LLM, alpha=0.3, linewidths=0, zorder=2)
             if both["own"].nunique() > 1:
-                draw_fit(ax, stats.line(both["own"], both["llm"]), both["own"].min(), both["own"].max())
-            square(ax, 1.05 * max(both["own"].max(), both["llm"].max()))
-        ax.set_title(name)
-        ax.set_xlabel("Self-report")
-        ax.grid(axis="x", color=GRID, linewidth=0.8)
-        r_lines(ax, concurrent, q)
-    axes[0].set_ylabel("LLM score")
-    fig.tight_layout()
-    fig.savefig(outputs / "figure2_points.png", dpi=DPI, bbox_inches="tight")
-    plt.close(fig)
+                fit = stats.line(both["own"], both["llm"])
+                x0, x1 = both["own"].min(), both["own"].max()
+                ax.plot([x0, x1], [fit["intercept"] + fit["slope"] * x0, fit["intercept"] + fit["slope"] * x1],
+                        color=style.INK, lw=1.4, zorder=3)
+        scatter_panel(ax, q, title, low, top, concurrent)
+    fig.supxlabel("Self-report", fontsize=style.SIZE["label"], fontweight="bold")
+    fig.supylabel("LLM rating", fontsize=style.SIZE["label"], fontweight="bold")
+    fig.tight_layout(h_pad=1.5, w_pad=2)
+    style.save(fig, outputs / "figure2_points")
 
 
 def figure3(concurrent: pd.DataFrame, results: Path) -> None:
-    data = concurrent[concurrent["score"] == "item sum"][["version", "questionnaire", "n", "r", "lo", "hi"]]
-    fig, (ax, side) = plt.subplots(1, 2, figsize=(10.5, 3.8), width_ratios=(3.2, 1.3))
+    data = concurrent[concurrent["score"] == "item sum"].copy()
+    fig, ax = plt.subplots(figsize=style.size("full", 0.55))
+    x = np.arange(len(VERSIONS))
     primary = list(VERSIONS).index(config.PRIMARY_VERSION)
-    ax.axvspan(primary - 0.3, primary + 0.3, color=BAND, zorder=0)
-    ax.text(primary, 1.01, "Primary", transform=ax.get_xaxis_transform(), ha="center", va="bottom", fontsize=8,
-            color=MUTED, clip_on=False)                     # just above the axes, clear of any interval
+    ax.axvspan(primary - 0.35, primary + 0.35, color="#f0f0f0", zorder=0, lw=0)
+    ax.text(primary, 1.0, "Primary", transform=ax.get_xaxis_transform(), ha="center", va="bottom",
+            fontsize=style.SIZE["note"])
     ends = []
-    for offset, (q, name) in zip((-0.06, -0.02, 0.02, 0.06), QUESTIONNAIRES.items()):
+    for k, (q, title) in enumerate(QUESTIONNAIRES.items()):
         rows = data[data["questionnaire"] == q].set_index("version").reindex(list(VERSIONS))
-        x = np.arange(len(VERSIONS)) + offset
-        ax.errorbar(x, rows["r"], yerr=[rows["r"] - rows["lo"], rows["hi"] - rows["r"]], color=LINES[q],
-                    ecolor=LINES[q], elinewidth=0.8, capsize=2, marker="o", markersize=3.5, linewidth=1.5, zorder=3)
-        if rows["r"].notna().iloc[-1]:
-            ends.append((name, rows["r"].iloc[-1], LINES[q]))
-    low, high = min(ax.get_ylim()[0], 0), max(ax.get_ylim()[1], 0.8)
-    ax.set_ylim(low, high)                                  # 0 to 0.8, wider only if an interval goes past them
-    for (name, _, color), y in zip(ends, spread([y for _, y, _ in ends], 0.045 * (high - low))):
-        ax.annotate(name, (len(VERSIONS) - 0.8, y), va="center", color=color, fontweight="bold",
-                    annotation_clip=False)
-    ax.set_xticks(range(len(VERSIONS)), VERSIONS.values())
-    ax.set_ylabel("r with baseline self-report")
-    side.axis("off")
-    by = data.pivot(index="questionnaire", columns="version", values="r").reindex(columns=["raw",
-                                                                                       config.PRIMARY_VERSION])
-    cells = [[name, *(short(v).replace("-", "\u2212") for v in (by.loc[q, "raw"], by.loc[q, config.PRIMARY_VERSION],
-                                                            by.loc[q, config.PRIMARY_VERSION] - by.loc[q, "raw"]))]
-             for q, name in QUESTIONNAIRES.items() if q in by.index]
-    table = side.table(cells or [["", "", "", ""]], colLabels=["", "Raw\nnote", "Primary", "Change"], loc="center", edges="open",
-                       cellLoc="right", colWidths=[0.4, 0.2, 0.2, 0.2])
-    table.auto_set_font_size(False)
-    table.set_fontsize(7.5)
-    table.scale(1, 1.6)
-    last = max(row for row, _ in table.get_celld())
-    for (row, column), cell in table.get_celld().items():
-        cell.set_text_props(fontweight="bold" if row == 0 else "normal")
-        if column == 0:
-            cell.set_text_props(ha="left")
-        if row in (0, last):                                # rules under the header and below the last row
-            cell.visible_edges = "B"
-            cell.set_linewidth(0.8)
+        ax.errorbar(x + (k - 1.5) * 0.06, rows["r_adjusted"], yerr=[rows["r_adjusted"] - rows["lo_adjusted"],
+                                                                     rows["hi_adjusted"] - rows["r_adjusted"]],
+                    color=style.GROUPS[k], marker="o", markersize=4.5, lw=1.6, elinewidth=1, zorder=3)
+        last = rows["r_adjusted"].dropna()
+        if len(last):
+            ends.append((title.split(" (")[1].rstrip(")"), last.iloc[-1]))
+    top = max(0.8, np.ceil((data["hi_adjusted"].max() + 0.02) * 10) / 10) if data["hi_adjusted"].notna().any() else 0.8
+    bottom = min(0, np.floor((data["lo_adjusted"].min() - 0.02) * 10) / 10) if data["lo_adjusted"].notna().any() else 0
+    placed = np.array([y for _, y in ends])
+    for a, b in zip(np.argsort(placed), np.argsort(placed)[1:]):
+        placed[b] = max(placed[b], placed[a] + 0.05 * (top - bottom) / 0.8)
+    for (name, _), y in zip(ends, placed):
+        ax.text(len(VERSIONS) - 1 + 0.25, y, name, va="center", fontsize=style.SIZE["tick"])
+    ax.set_xticks(x, VERSIONS.values())
+    ax.tick_params(axis="x", length=0)
+    ax.set_xlim(-0.4, len(VERSIONS) - 0.4)
+    ax.set_ylim(bottom, top)
+    style.r_ticks(ax, bottom, top, 0.2, axis="y")
+    label = ax.set_ylabel("Partial r", labelpad=20)
+    ax.set_xlabel("Note version")
     fig.tight_layout()
+    fig.canvas.draw()
+    box = label.get_window_extent().transformed(fig.transFigure.inverted())
+    fig.text(box.x1 + 0.003, (box.y0 + box.y1) / 2, style.DEMOGRAPHICS, rotation=90, ha="left", va="center",
+             fontsize=style.SIZE["legend"])
     save(fig, data, results, "figure3")
 
 
 def figure4(ideation: pd.DataFrame, results: Path) -> None:
     groups = {"all": "All participants", "no ideation at baseline": "No ideation at baseline"}
-    data = ideation.copy()
-    data = data.sort_values(["group", "wave"], key=lambda c: c.map({**{g: i for i, g in enumerate(groups)},
-                                                                      **{w: i for i, w in enumerate(WAVES)}}))
-    data["label"] = (data["group"].map(groups) + ", " + data["wave"].map(WAVES).str.lower() + "\n("
-                     + data["events"].map("{:.0f}".format) + " events of " + data["n"].map("{:.0f}".format) + ")")
-    data = data.iloc[::-1].reset_index(drop=True)
-    fig, ax = plt.subplots(figsize=(7, 0.55 * len(data) + 1.4))
-    y = np.arange(len(data))
-    ax.axvline(0.5, color=MUTED, linewidth=0.8, linestyle=(0, (3, 3)), zorder=1)
-    ax.annotate("Chance", (0.5, 1), xycoords=("data", "axes fraction"), xytext=(0, 4), textcoords="offset points",
-                ha="center", color=MUTED)
-    ax.hlines(y, data["auc_without"], data["auc_with"], color=WITHOUT, linewidth=1.5, zorder=2)
-    ax.scatter(data["auc_without"], y, s=36, color=WITHOUT, zorder=3,
-               label="Baseline PANSI + demographics (top rows) or demographics only (bottom rows)")
-    ax.scatter(data["auc_with"], y, s=36, color=BLUE, zorder=3, label="With LLM rating added")
-    for i, row in data.iterrows():
-        with_right = not row["auc_with"] < row["auc_without"]
+    data = ideation.set_index(["group", "wave"])
+    keys = [(g, w) for g in groups for w in WAVES if (g, w) in data.index]
+    fig, ax = plt.subplots(figsize=style.size("full", 0.5))
+    ys = np.arange(len(keys))[::-1]
+    ax.axvline(0.5, color=style.REF, lw=0.9, zorder=1)
+    labels = []
+    for y, key in zip(ys, keys):
+        row = data.loc[key]
+        if pd.notna(row["auc_without"]) and pd.notna(row["auc_with"]):
+            ax.annotate("", xy=(row["auc_with"], y), xytext=(row["auc_without"], y), zorder=2,
+                        arrowprops=dict(arrowstyle="-|>", color="#8c8c8c", lw=1.6, mutation_scale=12, shrinkA=4,
+                                        shrinkB=3.5))
+        ax.plot(row["auc_without"], y, "o", color=style.SURVEY, ms=7, zorder=3)
+        ax.plot(row["auc_with"], y, "o", color=style.LLM, ms=7, zorder=4)
         star = "*" if pd.notna(row["lrt_p"]) and row["lrt_p"] < 0.05 else ""
-        for value, text, color, right in ((row["auc_with"], short(row["auc_with"]) + star, TEXT, with_right),
-                                          (row["auc_without"], short(row["auc_without"]), MUTED, not with_right)):
-            if pd.notna(value):
-                ax.annotate(text, (value, i), xytext=(7 if right else -7, 0), textcoords="offset points",
-                            ha="left" if right else "right", va="center", color=color)
-    ax.set_yticks(y, data["label"])
-    ax.set_ylim(-0.6, len(data) - 0.4)
-    ax.tick_params(axis="y", length=0, labelcolor=TEXT)
+        gain = f"+{style.r(row['gain'])}" if pd.notna(row["gain"]) and row["gain"] >= 0 else style.r(row["gain"])
+        ax.text(1.0, y, f"{gain}{star}\n({style.ci(row['lo'], row['hi'])})", transform=ax.get_yaxis_transform(),
+                ha="left", va="center", fontsize=style.SIZE["note"], linespacing=1.2)
+        labels.append(f"{groups[key[0]]}, {WAVES[key[1]].lower()}\n{int(row['events'])} of {int(row['n'])} "
+                      f"with ideation")
+    ax.text(1.0, len(keys) - 0.45, "Gain (95% CI)", transform=ax.get_yaxis_transform(), ha="left", va="bottom",
+            fontsize=style.SIZE["note"], fontweight="bold")
+    ax.set_yticks(ys, labels)
+    ax.tick_params(axis="y", length=0)
     ax.spines["left"].set_visible(False)
-    values = data[["auc_without", "auc_with"]].stack()
-    ax.set_xlim(min(0.4, values.min() - 0.03), max(0.9, values.max() + 0.03))
-    ax.set_xlabel("Cross-validated AUC for any suicidal ideation", fontweight="normal")
-    ax.grid(False)
+    ax.set_ylim(-0.6, len(keys) - 0.4)
+    values = ideation[["auc_without", "auc_with"]].stack()
+    low = min(0.45, np.floor(values.min() * 20) / 20 - 0.05) if len(values) else 0.45
+    high = max(0.9, np.ceil(values.max() * 20) / 20) if len(values) else 0.9
+    ax.set_xlim(low, high)
+    ax.set_xticks(np.round(np.arange(np.ceil(low * 10) / 10, high + 1e-9, 0.1), 1))
+    ax.xaxis.set_major_formatter(lambda v, _: style.r(v, 1))
+    ax.set_xlabel("AUC")
+    for k in range(len(keys) - 1):
+        ax.axhline(k + 0.5, color=SEPARATOR, lw=0.6, zorder=0)
+    ax.legend(handles=[Line2D([], [], color=style.SURVEY, marker="o", lw=0, label="Without LLM rating"),
+                       Line2D([], [], color=style.LLM, marker="o", lw=0, label="With LLM rating")],
+              loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2)
     fig.tight_layout()
-    fig.legend(*ax.get_legend_handles_labels(), loc="upper left", bbox_to_anchor=(ax.get_position().x0, 0))
-    save(fig, data.drop(columns="label").iloc[::-1], results, "figure4")
+    save(fig, ideation, results, "figure4")
+
+
+EDUCATION = ["Less than a high school diploma", "High school graduate or GED", "Some college credit, no degree",
+             "Trade/technical/vocational training", "Associate degree", "Bachelor's degree", "Master's degree",
+             "Doctorate degree"]   # answer options, in order
+EDUCATION_SHORT = {"Less than a high school diploma": "Less than high school",
+                   "Some college credit, no degree": "Some college, no degree",
+                   "Trade/technical/vocational training": "Trade or vocational training"}
+SETTINGS = {"RUB Clinics": "RUB Clinics (psychiatry)", "UHS": "UHS (student health)",
+            "BHCC": "BHCC (primary care)"}   # care settings, in this order
+BASELINES = {"PHQ-9": "phq9", "GAD-7": "gad7", "PCL-5": "pcl5", "PANSI negative": "pansi_neg"}
+
+
+def table1(table: pd.DataFrame, results: Path) -> None:
+    table = table.fillna({"category": ""})
+    samples = [s for s in ("analysis", "all index notes") if s in set(table["sample"])]
+    get = {s: table[table["sample"] == s].set_index(["characteristic", "category"]) for s in samples}
+    rows, bold = [], set()
+
+    def count(characteristic, category, label):
+        cells = []
+        for s in samples:
+            if (characteristic, category) in get[s].index:
+                row = get[s].loc[(characteristic, category)]
+                cells.append(f"{int(row['n']):,} ({'<1' if row['pct'] < 0.5 else f'{row['pct']:.0f}'})")
+            else:
+                cells.append("0")
+        rows.append([f"   {label}", *cells])
+
+    def mean(characteristic, label, with_n=False):
+        cells = []
+        for s in samples:
+            if (characteristic, "") not in get[s].index:
+                cells.append("\u2013")
+                continue
+            row = get[s].loc[(characteristic, "")]
+            text = (f"{row['mean']:,.0f} ({row['sd']:,.0f})" if row["mean"] > 100
+                    else f"{row['mean']:.1f} ({row['sd']:.1f})")
+            cells.append(text + (f"; n={int(row['n']):,}" if with_n else ""))
+        rows.append([label, *cells])
+
+    def group(characteristic, label, order=None, names=None):
+        bold.add(len(rows))
+        rows.append([label, *[""] * len(samples)])
+        present = list(dict.fromkeys(c for s in samples if characteristic in get[s].index.get_level_values(0)
+                                     for c in get[s].loc[characteristic].index))
+        for category in [c for c in (order or []) if c in present] + [c for c in present if c not in (order or [])]:
+            count(characteristic, category, (names or {}).get(category, category))
+
+    mean("Age, y", "Age, y, mean (SD)")
+    group("Gender", "Gender, n (%)")
+    group("Race", "Race, n (%)")
+    group("Hispanic ethnicity", "Hispanic ethnicity, n (%)", ["yes"], {"yes": "Hispanic", "no": "Not Hispanic"})
+    group("Education", "Education, n (%)", EDUCATION, EDUCATION_SHORT)
+    group("Department type", "Care setting, n (%)", list(SETTINGS), SETTINGS)
+    bold.add(len(rows))
+    rows.append(["Intake note", *[""] * len(samples)])
+    count("Note written with ambient AI scribe", "Yes", "Ambient AI scribe, n (%)")
+    mean("Note length, words", "   Length, words, mean (SD)")
+    bold.add(len(rows))
+    rows.append(["Baseline survey, mean (SD)", *[""] * len(samples)])
+    for name, q in BASELINES.items():
+        mean(f"Baseline {name}", f"   {QUESTIONNAIRES[q]}", with_n=q == "pcl5")
+    count("Any suicidal ideation at baseline", "Yes", "Any suicidal ideation, n (%)")
+    bold.add(len(rows))
+    rows.append(["Later survey completed, n (%)", *[""] * len(samples)])
+    for wave in ("week 6", "week 18", "month 12"):
+        count(f"Completed {wave} survey after the note", "Yes", wave[0].upper() + wave[1:])
+    names = {"analysis": "Analysis sample", "all index notes": "All index notes"}
+    header = [""]
+    for s in samples:
+        n = get[s].loc[("Participants", ""), "n"] if ("Participants", "") in get[s].index else np.nan
+        header.append(f"{names[s]}\n(n={int(n):,})" if pd.notna(n) else names[s])
+    style.table(rows, header, results / "table1", widths=[0.52, *[0.48 / len(samples)] * len(samples)], bold=bold)
+
+
+def table2(concurrent: pd.DataFrame, results: Path) -> None:
+    data = concurrent[(concurrent["version"] == config.PRIMARY_VERSION) & (concurrent["score"] == "item sum")]
+    data = data.set_index("questionnaire")
+    rows = []
+    for q, title in QUESTIONNAIRES.items():
+        if q not in data.index:
+            continue
+        row = data.loc[q]
+        rows.append([title, f"{int(row['n']):,}", f"{style.r(row['r'])} ({style.ci(row['lo'], row['hi'])})",
+                     f"{int(row['n_adjusted']):,}",
+                     f"{style.r(row['r_adjusted'])} ({style.ci(row['lo_adjusted'], row['hi_adjusted'])})"])
+    style.table(rows, ["", "n", "r (95% CI)", "n", "Partial r (95% CI)"], results / "table2",
+                widths=[0.34, 0.10, 0.23, 0.10, 0.23])
 
 
 def efigure1(agreement: pd.DataFrame, interaction: pd.DataFrame, results: Path) -> None:
-    fig, (left, right) = plt.subplots(1, 2, figsize=(10, 3.6))
-    position = np.arange(len(QUESTIONNAIRES))
-    for offset, (note_type, color) in zip((-0.18, 0.18), zip(("ambient AI", "traditional"), (TEAL, PURPLE))):
-        rows = agreement[agreement["note_type"] == note_type].set_index("questionnaire").reindex(list(QUESTIONNAIRES))
-        bars(left, position + offset, rows.rename(columns={"r": "value"}), color, 0.34,
-             note_type[:1].upper() + note_type[1:])
-    left.set_xticks(position, QUESTIONNAIRES.values())
-    left.set_ylabel("Partial r")
-    left.set_title("Agreement with baseline self-report")
-    left.legend(loc="upper center", bbox_to_anchor=(0.5, -0.1), ncols=2)
-    for offset, (wave, color) in zip((-0.18, 0.18), zip(WAVES, (TEAL, PURPLE))):
-        rows = interaction[interaction["wave"] == wave].set_index("questionnaire").reindex(list(QUESTIONNAIRES))
-        bars(right, position + offset, rows.rename(columns={"coef": "value"}), color, 0.34, WAVES[wave])
-    right.axhline(0, color=MUTED, linewidth=0.8)
-    right.set_xticks(position, QUESTIONNAIRES.values())
-    right.set_ylabel("Score x ambient (SD)")
-    right.set_title("Difference in prediction by note type")
-    right.legend(loc="upper center", bbox_to_anchor=(0.5, -0.1), ncols=2)
-    fig.tight_layout()
+    qs = list(QUESTIONNAIRES)
+    types = {"ambient AI": "Ambient AI note", "traditional": "Traditional note"}
+    fig, (left, right) = plt.subplots(1, 2, figsize=style.size("full", 0.6), sharey=True)
+    for ax in (left, right):
+        forest_rows(ax, len(qs))
+        style.zero_line(ax, axis="x")
+        ax.tick_params(axis="y", length=0)
+    for k, q in enumerate(qs):
+        y0 = len(qs) - 1 - k
+        for ax, frame, key, column, levels in ((left, agreement, "note_type", "r", types),
+                                               (right, interaction, "wave", "coef", WAVES)):
+            for off, (level, color) in zip(SUB, zip(levels, style.GROUPS)):
+                row = frame[(frame[key] == level) & (frame["questionnaire"] == q)]
+                if not len(row) or pd.isna(row[column].iloc[0]):
+                    continue
+                row = row.iloc[0]
+                ax.plot([row["lo"], row["hi"]], [y0 + off] * 2, color=color, lw=1.8)
+                ax.plot(row[column], y0 + off, "o", color=color, zorder=4)
+    left.set_yticks(range(len(qs)), [wrap(QUESTIONNAIRES[q]) for q in reversed(qs)])
+    left.set_title("Agreement")
+    right.set_title("Prediction")
+    for ax in (left, right):
+        ax.xaxis.set_major_formatter(lambda v, _: style.r(v, 1) if abs(v) > 1e-9 else "0")
+    left.set_xlabel("Partial r")
+    right.set_xlabel("Score \u00d7 ambient (SD)")
+    for ax, levels in ((left, types), (right, WAVES)):
+        ax.legend(handles=[Line2D([], [], color=c, marker="o", label=label)
+                           for label, c in zip(levels.values(), style.GROUPS)],
+                  loc="lower center", bbox_to_anchor=(0.5, 1.08), ncol=2)
+    fig.tight_layout(w_pad=2.5)
     data = pd.concat([agreement.assign(result="agreement"), interaction.assign(result="interaction")])
     save(fig, data, results, "efigure1")
 
@@ -377,17 +470,22 @@ def main() -> None:
     if a.points and a.outputs.resolve() == a.results.resolve():
         ap.error("--points writes a participant-level figure: the results folder must differ from the outputs folder")
     a.results.mkdir(parents=True, exist_ok=True)
-    style()
+    style.apply()
     found = {name: read(a.outputs, f"{name}.csv") for name in
              ("table1", "concurrent", "concurrent_bins", "prediction", "horizon", "ideation", "ambient_agreement",
               "ambient_interaction")}
+    if found["table1"] is not None:
+        table1(found["table1"], a.results)
     if found["prediction"] is not None:
-        figure1(found["prediction"], a.results)
+        figure1a(found["prediction"], a.results)
     if found["horizon"] is not None:
         figure1b(found["horizon"], a.results)
+    if found["prediction"] is not None and found["horizon"] is not None:
+        style.stack(a.results, ["figure1a", "figure1b"], "figure1")
     if found["concurrent_bins"] is not None:
         figure2(found["concurrent_bins"], found["concurrent"], a.results)
     if found["concurrent"] is not None:
+        table2(found["concurrent"], a.results)
         figure3(found["concurrent"], a.results)
     if found["ideation"] is not None:
         figure4(found["ideation"], a.results)

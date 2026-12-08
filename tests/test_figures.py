@@ -33,7 +33,10 @@ def _outputs(folder):
                        hi=0.09, p=0.02, lrt_p=0.01) for g in ("all", "no ideation at baseline") for w in step.WAVES]).to_csv(
         folder / "ideation.csv", index=False)
     pd.DataFrame([dict(sample="analysis", characteristic="Participants", category="", n=100),
-                  dict(sample="analysis", characteristic="Age, y", category="", n=100, mean=35.2, sd=14.9)]).to_csv(
+                  dict(sample="analysis", characteristic="Age, y", category="", n=100, mean=35.2, sd=14.9),
+                  dict(sample="analysis", characteristic="Department type", category="BHCC", n=40, pct=40.0),
+                  dict(sample="analysis", characteristic="Department type", category="RUB Clinics", n=60, pct=60.0),
+                  dict(sample="all index notes", characteristic="Participants", category="", n=150)]).to_csv(
         folder / "table1.csv", index=False)
 
 
@@ -42,17 +45,24 @@ def test_each_figure_and_its_data(tmp_path, monkeypatch):
     monkeypatch.setattr("sys.argv", ["10_figures.py", str(tmp_path), str(tmp_path / "results")])
     step.main()
     results = tmp_path / "results"
-    for name in ("figure1", "figure1b", "figure2", "figure3", "figure4"):
-        assert (results / f"{name}.png").stat().st_size > 0
+    for name in ("figure1", "figure1a", "figure1b", "figure2", "figure3", "figure4", "table1", "table2"):
+        assert (results / f"{name}.png").stat().st_size > 0 and (results / f"{name}.pdf").stat().st_size > 0
     assert not (results / "efigure1.png").exists()                  # step 09 outputs absent: skipped
-    figure1 = pd.read_csv(results / "figure1_data.csv")
-    assert set(figure1["covariates"]) == {"+ demographics"} and len(figure1) == 2 * 4 * 2
+    figure1a = pd.read_csv(results / "figure1a_data.csv")
+    assert set(figure1a["covariates"]) == {"+ demographics"} and len(figure1a) == 2 * 4 * 2
     figure1b = pd.read_csv(results / "figure1b_data.csv")             # baseline bands under 100 people: not drawn
     assert set(figure1b["line"]) == {"note"} and len(figure1b) == 4 * len(config.HORIZON_BANDS)
     assert len(pd.read_csv(results / "figure2_data.csv")) == 40
     assert len(pd.read_csv(results / "figure4_data.csv")) == 4
+    table1 = pd.read_csv(results / "table1.csv", keep_default_na=False)
+    assert list(table1.columns[1:]) == ["Analysis sample (n=100)", "All index notes (n=150)"]
+    settings = list(table1.iloc[:, 0])
+    assert settings.index("RUB Clinics (psychiatry)") < settings.index("BHCC (primary care)")   # fixed order
+    assert table1.set_index(table1.columns[0]).loc["BHCC (primary care)"].tolist() == ["40 (40)", "0"]
+    table2 = pd.read_csv(results / "table2.csv")
+    assert table2.iloc[0, 0] == "Depression (PHQ-9)" and table2.iloc[0, 2] == ".30 (.10 to .50)"
     tables = (results / "tables.md").read_text()
-    assert "PHQ-9 | 100 | 0.30 [0.10, 0.50]" in tables
+    assert "PHQ-9) | 100 | 0.30 [0.10, 0.50]" in tables
     assert "| Participants | 100 |" in tables and "| Age, y, mean (SD) | 35.2 (14.9) |" in tables
     assert config.PRIMARY_VERSION in step.VERSIONS
 
@@ -112,7 +122,7 @@ def test_points_refused_when_results_is_the_outputs_folder(tmp_path, monkeypatch
 def test_figure4_axis_holds_every_auc(tmp_path):
     ideation = pd.DataFrame([dict(group="all", wave="week6", n=300, events=40, auc_without=0.34, auc_with=0.97,
                                   gain=0.63, lo=0.5, hi=0.7, p=0.01, lrt_p=0.01)])
-    step.style()
+    step.style.apply()
     captured = {}
     original = step.save
     step.save = lambda fig, data, results, name: captured.update(xlim=fig.axes[0].get_xlim())
@@ -125,7 +135,7 @@ def test_figure4_axis_holds_every_auc(tmp_path):
 
 def _figure(draw, *args):
     """Run a figure function, returning its first axes instead of saving."""
-    step.style()
+    step.style.apply()
     captured = {}
     original = step.save
     step.save = lambda fig, data, results, name: captured.update(ax=fig.axes[0], fig=fig)
@@ -136,47 +146,54 @@ def _figure(draw, *args):
     return captured
 
 
+def _concurrent(r=0.5, lo=0.4, hi=0.6, versions=None):
+    est = dict(n=100, r=r, lo=lo, hi=hi, p=0.01)
+    return pd.DataFrame([dict(version=v, questionnaire=q, score="item sum", **est,
+                              **{f"{k}_adjusted": val for k, val in est.items()})
+                         for v in (versions or step.VERSIONS) for q in QUESTIONNAIRES])
+
+
 def test_figure3_without_the_raw_version(tmp_path):
-    est = dict(n=100, r=0.3, lo=0.1, hi=0.5, p=0.01)
-    concurrent = pd.DataFrame([dict(version=config.PRIMARY_VERSION, questionnaire=q, score="item sum", **est)
-                               for q in QUESTIONNAIRES])
+    concurrent = _concurrent(versions=[config.PRIMARY_VERSION])
     assert _figure(step.figure3, concurrent, tmp_path)["ax"] is not None
 
 
 def test_figure3_y_axis_from_zero_to_point_eight(tmp_path):
-    def limits(lo):
-        est = dict(n=100, r=0.5, lo=lo, hi=0.6, p=0.01)
-        concurrent = pd.DataFrame([dict(version=v, questionnaire=q, score="item sum", **est)
-                                   for v in step.VERSIONS for q in QUESTIONNAIRES])
-        return _figure(step.figure3, concurrent, tmp_path)["ax"].get_ylim()
-    assert limits(0.4) == pytest.approx((0, 0.8))
-    assert limits(-0.1)[0] < -0.1
+    assert _figure(step.figure3, _concurrent(lo=0.4), tmp_path)["ax"].get_ylim() == pytest.approx((0, 0.8))
+    assert _figure(step.figure3, _concurrent(lo=-0.1), tmp_path)["ax"].get_ylim()[0] < -0.1
 
 
-def test_figure3_band_label_table_rules_and_minus_signs(tmp_path):
-    concurrent = pd.DataFrame([dict(version=v, questionnaire=q, score="item sum", n=100, r=0.6 if v == "raw" else 0.5,
-                                    lo=0.4, hi=0.7, p=0.01) for v in step.VERSIONS for q in QUESTIONNAIRES])
-    fig = _figure(step.figure3, concurrent, tmp_path)["fig"]
-    cells = fig.axes[1].tables[0].get_celld()
-    last = max(row for row, _ in cells)
-    assert {cells[0, c].visible_edges for c in range(4)} == {cells[last, c].visible_edges for c in range(4)} == {"B"}
-    assert cells[1, 3].get_text().get_text() == "\u2212.10"
-    assert "Primary" in [text.get_text() for text in fig.axes[0].texts]
+def test_figure3_primary_label_and_partial_r(tmp_path):
+    concurrent = _concurrent()
+    concurrent[["r_adjusted", "lo_adjusted", "hi_adjusted"]] = [0.2, 0.1, 0.3]   # the figure plots the partial r
+    drawn = _figure(step.figure3, concurrent, tmp_path)
+    assert "Primary" in [text.get_text() for text in drawn["ax"].texts]
+    ys = np.concatenate([np.asarray(line.get_ydata(), float) for line in drawn["ax"].lines
+                         if len(line.get_ydata()) == len(step.VERSIONS)])
+    assert len(ys) and np.allclose(ys, 0.2)
+    labels = [text.get_text() for text in drawn["fig"].texts]
+    assert any("demographics" in text for text in labels)
 
 
-def test_figure4_star_on_the_with_score_point_when_it_is_lower(tmp_path):
+def test_number_format_has_no_leading_zero_and_a_true_minus():
+    assert step.style.r(-0.1) == "\u2212.10" and step.style.r(0.42) == ".42" and step.style.r(1.0) == "1.00"
+    assert step.style.p(0.0004) == "<.001" and step.style.p_text(0.024) == "p = .024"
+    assert step.style.r(np.nan) == "\u2013"
+
+
+def test_figure4_star_on_a_negative_gain(tmp_path):
     ideation = pd.DataFrame([dict(group="all", wave="week6", n=300, events=40, auc_without=0.8, auc_with=0.7,
                                   gain=-0.1, lo=-0.15, hi=-0.05, p=0.01, lrt_p=0.01)])
     texts = [a.get_text() for a in _figure(step.figure4, ideation, tmp_path)["ax"].texts]
-    assert ".70*" in texts and ".80" in texts
+    assert "\u2212.10*\n(\u2212.15 to \u2212.05)" in texts
 
 
 def test_figure4_star_follows_the_likelihood_ratio_test(tmp_path):
-    row = dict(group="all", n=300, events=40, auc_without=0.6, gain=0.1, lo=-0.01, hi=0.2)
-    ideation = pd.DataFrame([dict(row, wave="week6", auc_with=0.7, p=0.09, lrt_p=0.001),
-                             dict(row, wave="week18", auc_with=0.72, p=0.01, lrt_p=0.2)])
-    texts = [a.get_text() for a in _figure(step.figure4, ideation, tmp_path)["ax"].texts]
-    assert ".70*" in texts and ".72" in texts
+    row = dict(group="all", n=300, events=40, auc_without=0.6, lo=-0.01, hi=0.2)
+    ideation = pd.DataFrame([dict(row, wave="week6", auc_with=0.7, gain=0.1, p=0.09, lrt_p=0.001),
+                             dict(row, wave="week18", auc_with=0.72, gain=0.12, p=0.01, lrt_p=0.2)])
+    texts = [a.get_text().split("\n")[0] for a in _figure(step.figure4, ideation, tmp_path)["ax"].texts]
+    assert "+.10*" in texts and "+.12" in texts
 
 
 def test_points_with_one_self_report_value(tmp_path, monkeypatch):
