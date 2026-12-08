@@ -466,7 +466,7 @@ def efigure1(difference: pd.DataFrame, results: Path) -> None:
                loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2)
     label = fig.supxlabel("Partial r", fontsize=style.SIZE["label"], fontweight="bold")
     fig.tight_layout(w_pad=2.5)
-    style.sublabel(fig, label, "p: difference between note types (permutation)")
+    style.sublabel(fig, label, "p: difference between note types (Fisher z)")
     save(fig, difference, results, "efigure1")
 
 

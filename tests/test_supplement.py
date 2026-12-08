@@ -129,7 +129,9 @@ def test_steps_11_and_12_run(study, tmp_path, monkeypatch):
                  "visit_casemix"):
         assert len(pd.read_csv(tmp_path / "out" / f"{name}.csv")) > 0
     floor = pd.read_csv(tmp_path / "out" / "pansi_floor.csv")
-    assert floor.loc[floor["questionnaire"] == "pansi_neg", "tobit_p"].notna().all()
+    pansi = floor[floor["questionnaire"] == "pansi_neg"]
+    assert pansi.loc[pansi["sample"] == "analysis", "tobit_p"].notna().all()
+    assert pansi.loc[pansi["sample"] != "analysis", "tobit_p"].isna().all()
     visit = pd.read_csv(tmp_path / "out" / "visit_type.csv")
     adjusted = visit[(visit["level"] == step.SETTING_ADJUSTED) & (visit["result"] == "agreement")]
     phq9 = adjusted[adjusted["questionnaire"] == "phq9"]
@@ -145,5 +147,62 @@ def test_steps_11_and_12_run(study, tmp_path, monkeypatch):
                  "visit_service", "visit_casemix"):
         assert (tmp_path / "results" / f"supplement_{name}.png").stat().st_size > 0
         assert (tmp_path / "results" / f"supplement_{name}_data.csv").exists()
+    assert len(pd.read_csv(tmp_path / "results" / "supplement_global_table_data.csv").columns) == 5   # n per score
     services = pd.read_csv(tmp_path / "results" / "supplement_visit_casemix_data.csv")
     assert {"Video", "In person", "Perinatal", "General"} <= {c.replace("\n", " ") for c in services.columns}
+
+
+def test_ordinal_bins_keep_equal_scores_together():
+    v = np.array([8.0] * 100 + list(range(9, 49)), float)
+    bins = step.quantile_bins(v)
+    assert len(set(bins[:100])) == 1 and len(set(bins)) <= step.ORDINAL_BINS
+
+
+def test_age_bands_have_no_gaps():
+    raw = pd.DataFrame({"age": [18, 29.5, 30, 44.9, 59.5, 60, 17], "gender": "Female", "race": "White",
+                        "hispanic": "no", "education": "x", "department_type": "UHS"})
+    labels = step.group_labels(step.Study(None, None, raw, raw, None))["age band"]
+    assert labels.tolist()[:6] == ["18-29", "18-29", "30-44", "30-44", "45-59", "60+"] and pd.isna(labels.iloc[6])
+
+
+def test_tobit_blank_when_a_fit_fails_and_only_in_the_analysis_sample(study, monkeypatch):
+    _, _, sample, tables = study
+    prepared = step.prepare(sample, tables)
+    monkeypatch.setattr(step, "psr", lambda v, Z: np.zeros(len(v)))
+    fits = iter([(-90.0, None, type("F", (), {"success": True, "message": ""})()),     # null fit better: LR < 0
+                 (-100.0, np.zeros(3), type("F", (), {"success": True, "message": ""})())] * 10)
+    monkeypatch.setattr(step, "tobit", lambda y, X, floor: next(fits))
+    floor = step.pansi_floor(prepared)
+    pansi = floor[floor["questionnaire"] == "pansi_neg"]
+    assert pansi["tobit_p"].isna().all() and (pansi.loc[pansi["sample"] == "analysis", "tobit_converged"] == 0).all()
+    assert pansi.loc[pansi["sample"] != "analysis", "tobit_converged"].isna().all()
+    assert step.converged(type("F", (), {"success": False, "message": "Desired error ... precision loss."})())
+    assert not step.converged(type("F", (), {"success": False, "message": "Maximum iterations exceeded"})())
+
+
+def test_a_questionnaire_without_baseline_values_gives_blanks(study):
+    _, _, sample, tables = study
+    prepared = step.prepare(sample, tables)
+    prepared.people = prepared.people.drop(columns="pcl5_total_baseline")
+    labels = step.group_labels(prepared)["gender"]
+    rows = pd.DataFrame(step.by_group(prepared, "gender", labels))
+    assert rows.loc[(rows["questionnaire"] == "pcl5") & (rows["result"] == "agreement"), "r"].isna().all()
+    casemix = step.casemix(prepared, labels, "all")
+    assert casemix.loc[casemix["measure"] == "pcl5 baseline, mean", "n"].eq(0).all()
+
+
+def test_figures_skip_what_cannot_be_drawn(tmp_path):
+    import style
+    style.apply()
+    floor = pd.DataFrame([dict(sample="analysis", questionnaire=q, wave=w, n=20, r=0.2, lo=0.0, hi=0.4, p=0.1,
+                               ordinal_spearman=0.2, tobit_p=np.nan, n_no_ideation=np.nan)
+                          for q in figures.QUESTIONNAIRES for w in figures.WAVES])
+    figures.floor(floor, tmp_path)                                        # no Tobit or split rows: empty tables
+    assert (tmp_path / "supplement_floor.png").exists()
+    rows = [dict(moderator="m", level=lv, result="prediction", questionnaire=q, wave=w, n=5, r=np.nan, lo=np.nan,
+                 hi=np.nan, p=np.nan) for lv in ("a", "b") for q in figures.QUESTIONNAIRES for w in figures.WAVES]
+    figures.forest(pd.DataFrame(rows), "m", str, [], tmp_path, "empty")
+    assert not (tmp_path / "empty.png").exists()
+    many = pd.DataFrame([dict(r, level=f"g{k}", r=0.3, lo=0.1, hi=0.5) for k in range(6) for r in rows[:1]])
+    with pytest.raises(ValueError, match="6 groups"):
+        figures.forest(many, "m", str, [], tmp_path, "many")

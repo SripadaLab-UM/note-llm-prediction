@@ -13,7 +13,8 @@ Writes to the output folder:
     pansi_floor.csv      per sample, questionnaire and wave: partial r, share of outcomes at the floor, ordinal
                          partial Spearman (probability-scale residuals of ordered logits; score in up to 30 quantile
                          bins); for PANSI negative also the partial r without and with ideation at baseline and a
-                         Tobit model censored at the floor (likelihood-ratio test of the score)
+                         Tobit model censored at the floor (likelihood-ratio test of the score; analysis sample,
+                         blank unless both fits converge)
     global_rating.csv    prediction by the item sum and by the global rating, both samples
     global_rating_bins.csv  Figure 2's bins and line for the global rating
     subgroups.csv        agreement, prediction and ideation AUC gain within age band, gender, race, Hispanic
@@ -45,7 +46,7 @@ step06 = importlib.import_module("06_concurrent_validity")
 step07 = importlib.import_module("07_prediction")
 step08 = importlib.import_module("08_suicidal_ideation")
 
-AGE_BANDS = [(18, 29, "18-29"), (30, 44, "30-44"), (45, 59, "45-59"), (60, 120, "60+")]
+AGE_BANDS = [(18, 30, "18-29"), (30, 45, "30-44"), (45, 60, "45-59"), (60, np.inf, "60+")]   # low <= age < high
 GROUPS = ["age band", "gender", "race", "hispanic", "education", "care setting"]
 SERVICES = [("SOCIAL WORK", "Social work"), ("PERINATAL", "Perinatal"),
             ("DEPRESSION|DEPR|ANXIETY|BIPOLAR|PSYCHOSIS|ONCOLOGY", "Condition-focused clinic"),
@@ -133,17 +134,20 @@ def psr(v: np.ndarray, Z: np.ndarray) -> np.ndarray:
     codes = np.searchsorted(levels, v)
     D = Z[:, np.ptp(Z, axis=0) > 0] if Z.size else np.zeros((len(v), 0))
     D = basis(D - D.mean(axis=0)) if D.shape[1] else D        # no implicit constant
-    probabilities = OrderedModel(codes, D, distr="logit").fit(method="bfgs", disp=False, maxiter=5000).predict()
+    fit = OrderedModel(codes, D, distr="logit").fit(method="bfgs", disp=False, maxiter=5000)
+    if not fit.mle_retvals.get("converged", False):
+        raise ValueError("ordered logit did not converge")
+    probabilities = fit.predict()
     below = np.array([probabilities[i, :codes[i]].sum() for i in range(len(v))])
     above = np.array([probabilities[i, codes[i] + 1:].sum() for i in range(len(v))])
     return below - above
 
 
 def quantile_bins(v: np.ndarray, k: int = ORDINAL_BINS) -> np.ndarray:
-    """v itself if it has at most k values, else k quantile bins."""
+    """v itself if it has at most k values, else up to k quantile bins with equal values in one bin."""
     if len(np.unique(v)) <= k:
         return v
-    return pd.qcut(pd.Series(v).rank(method="first"), k, labels=False).to_numpy(float)
+    return pd.qcut(v, k, labels=False, duplicates="drop").astype(float)
 
 
 # ---------- data ----------
@@ -167,6 +171,12 @@ def prepare(sample: pd.DataFrame, tables: dict[str, pd.DataFrame]) -> Study:
     llm = llm_scores(tables["llm_items"], tables["llm_global"])
     llm = llm[llm["version"] == config.PRIMARY_VERSION].merge(people[["visit"]].reset_index(), on=["person", "visit"])
     return Study(sample, tables, people, raw, llm)
+
+
+def baseline(people: pd.DataFrame, questionnaire: str) -> pd.Series:
+    """The questionnaire's baseline total; blank if the input has none."""
+    name = f"{config.OWN_BASELINE[questionnaire]}_baseline"
+    return people[name] if name in people else pd.Series(np.nan, index=people.index)
 
 
 def score_of(study: Study, questionnaire: str, score: str = "item_sum") -> pd.Series:
@@ -195,7 +205,7 @@ def agreement(study: Study, people: pd.DataFrame) -> dict:
     """{questionnaire: plain r and partial r given DEMOGRAPHICS} within these people."""
     out = {}
     for questionnaire in schema.QUESTIONNAIRES:
-        own = people[f"{config.OWN_BASELINE[questionnaire]}_baseline"]
+        own = baseline(people, questionnaire)
         frame = pd.concat([score_of(study, questionnaire).reindex(people.index).rename("score"), own.rename("own"),
                            people[config.DEMOGRAPHICS]], axis=1).astype(float)
         plain = frame[["score", "own"]].dropna()
@@ -209,31 +219,45 @@ def agreement(study: Study, people: pd.DataFrame) -> dict:
 
 # ---------- PANSI negative floor ----------
 
+def converged(fit) -> bool:
+    """BFGS stopped at an optimum (a stop for precision loss near one counts)."""
+    return bool(fit.success or "precision loss" in str(fit.message))
+
+
 def pansi_floor(study: Study) -> pd.DataFrame:
+    """Tobit for the analysis sample only."""
     rows = []
+    blank = {f"{k}_{label}": np.nan for label in ("no_ideation", "ideation") for k in ("n", "r", "p")}
+    blank.update(tobit_statistic=np.nan, tobit_p=np.nan, tobit_coef=np.nan, tobit_coef_per_sd=np.nan,
+                 tobit_converged=np.nan)
     for sample in ("analysis", "baseline before the note"):
         for (questionnaire, wave), (frame, covariates) in frames(study, sample=sample).items():
             y, x, Z = frame["outcome"].to_numpy(), frame["score"].to_numpy(), frame[covariates].to_numpy()
             measure = config.OWN_BASELINE[questionnaire]
             floor = schema.MEASURES[measure][0]
             row = dict(sample=sample, questionnaire=questionnaire, wave=wave, **partial(y, x, Z),
-                       share_at_floor=float(np.mean(y == floor)) if len(y) else np.nan, ordinal_spearman=np.nan)
+                       share_at_floor=float(np.mean(y == floor)) if len(y) else np.nan, ordinal_spearman=np.nan,
+                       **blank)
             if len(y) > rank(Z) + 5:
                 try:
                     row["ordinal_spearman"] = float(np.corrcoef(psr(quantile_bins(x), Z), psr(y, Z))[0, 1])
                 except (np.linalg.LinAlgError, ValueError):
-                    pass                                        # an ordered logit that cannot be fitted stays blank
+                    pass                                        # an ordered logit not fitted stays blank
             if questionnaire == "pansi_neg" and len(y) > rank(Z) + 5:
                 own = frame[f"{measure}_baseline"].to_numpy()
                 for label, chosen in (("no_ideation", own <= floor), ("ideation", own > floor)):
                     result = partial(y[chosen], x[chosen], Z[chosen])
                     row.update({f"{k}_{label}": result[k] for k in ("n", "r", "p")})
-                without, _, _ = tobit(y, Z, floor)
+                if sample != "analysis":
+                    rows.append(row)
+                    continue
+                without, _, null_fit = tobit(y, Z, floor)
                 with_score, estimates, fit = tobit(y, np.column_stack([Z, x]), floor)
                 statistic = 2 * (with_score - without)
-                row.update(tobit_statistic=float(statistic), tobit_p=float(sps.chi2.sf(statistic, 1)),
-                           tobit_coef=float(estimates[-2]), tobit_coef_per_sd=float(estimates[-2] * x.std()),
-                           tobit_converged=int(fit.success or "precision loss" in str(fit.message)))
+                row["tobit_converged"] = int(converged(fit) and converged(null_fit) and statistic >= 0)
+                if row["tobit_converged"]:
+                    row.update(tobit_statistic=float(statistic), tobit_p=float(sps.chi2.sf(statistic, 1)),
+                               tobit_coef=float(estimates[-2]), tobit_coef_per_sd=float(estimates[-2] * x.std()))
             rows.append(row)
     return pd.DataFrame(rows)
 
@@ -258,7 +282,7 @@ def group_labels(study: Study) -> pd.DataFrame:
     age = pd.to_numeric(raw["age"], errors="coerce")
     labels["age band"] = pd.Series(pd.NA, index=raw.index, dtype=object)
     for low, high, label in AGE_BANDS:
-        labels.loc[(age >= low) & (age <= high), "age band"] = label
+        labels.loc[(age >= low) & (age < high), "age band"] = label
     for name in ("gender", "race", "hispanic", "education"):
         labels[name] = raw[name].astype("string").str.strip().astype(object)
     labels["care setting"] = raw["department_type"].astype("string").str.strip().astype(object)
@@ -303,7 +327,7 @@ def by_group(study: Study, name: str, labels: pd.Series) -> list[dict]:
             rows.append(dict(moderator=name, level=level, result="agreement", questionnaire=questionnaire,
                              wave="baseline", **result))
     for questionnaire in schema.QUESTIONNAIRES:
-        y = study.people[f"{config.OWN_BASELINE[questionnaire]}_baseline"]
+        y = baseline(study.people, questionnaire)
         x = score_of(study, questionnaire).reindex(study.people.index)
         group = labels.reindex(study.people.index)
         group = group.where(group.isin(keep[questionnaire]))
@@ -378,7 +402,7 @@ def setting_adjusted(study: Study, name: str, labels: pd.Series) -> list[dict]:
                     p=interaction_p(np.asarray(y, float)[ok], xs, Zs, dummies(group[ok])))
 
     for questionnaire in schema.QUESTIONNAIRES:
-        y = study.people[f"{config.OWN_BASELINE[questionnaire]}_baseline"]
+        y = baseline(study.people, questionnaire)
         x = score_of(study, questionnaire).reindex(study.people.index)
         ok = x.notna() & y.notna()
         demographics = study.people[config.DEMOGRAPHICS].astype(float)
@@ -421,10 +445,10 @@ def casemix(study: Study, groups: pd.Series, everyone: str, settings: bool = Fal
     measures["ambient note, share"] = ("mean", pd.to_numeric(people["ambient"], errors="coerce"))
     for questionnaire in schema.QUESTIONNAIRES:
         measure = config.OWN_BASELINE[questionnaire]
-        baseline = people[f"{measure}_baseline"]
-        measures[f"{questionnaire} baseline, mean"] = ("mean", baseline)
+        values = baseline(people, questionnaire)
+        measures[f"{questionnaire} baseline, mean"] = ("mean", values)
         if questionnaire == "pansi_neg":
-            at_floor = (baseline <= schema.MEASURES[measure][0]).astype(float).where(baseline.notna())
+            at_floor = (values <= schema.MEASURES[measure][0]).astype(float).where(values.notna())
             measures[f"{questionnaire} baseline at floor, share"] = ("mean", at_floor)
     for wave in config.OUTCOME_WAVES:
         measures[f"days note to {wave}, median"] = ("median", people[f"day_{wave}"] - people["note_day"])

@@ -11,8 +11,7 @@ Writes to the output folder:
     ambient_interaction.csv  questionnaire, wave, n, n_ambient, coef (score x ambient), lo, hi, p
     ambient_difference.csv   questionnaire, result (agreement, week6, week18), note_type (ambient AI, traditional,
                              difference), n, r, lo, hi, p. Within a note type: partial r with Fisher 95% CI and p.
-                             Difference: r ambient minus r traditional, bootstrap 95% percentile CI (resampled within
-                             each note type) and permutation p (note type shuffled).
+                             Difference: r ambient minus r traditional, Fisher z test p and Zou's (2007) 95% CI.
 """
 import argparse
 import importlib
@@ -20,7 +19,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from scipy.stats import zscore
+from scipy.stats import norm, zscore
 
 import config
 import schema
@@ -77,25 +76,28 @@ def build(sample: pd.DataFrame, tables: dict[str, pd.DataFrame]) -> tuple[pd.Dat
     return pd.DataFrame(agreement), pd.DataFrame(interactions)
 
 
-def residual_r(y: np.ndarray, x: np.ndarray, Z: np.ndarray) -> float:
-    """Partial r of x and y given Z (as stats.partial_r, without its checks)."""
-    D = np.column_stack([np.ones(len(y)), Z])
-    both = np.column_stack([y, x])
-    res = both - D @ np.linalg.lstsq(D, both, rcond=None)[0]
-    return float(np.corrcoef(res[:, 0], res[:, 1])[0, 1])
+def fisher_difference(a: dict, b: dict, ka: int, kb: int) -> dict:
+    """Difference of two independent partial r's (a minus b): Fisher z test p, and Zou's (2007) 95% CI from each
+    r's Fisher CI. k: independent covariate columns behind each r."""
+    r = a["r"] - b["r"]
+    if not (np.isfinite(r) and np.isfinite([a["lo"], a["hi"], b["lo"], b["hi"]]).all()):
+        return dict(r=np.nan, lo=np.nan, hi=np.nan, p=np.nan)
+    se = np.sqrt(1 / (a["n"] - ka - 3) + 1 / (b["n"] - kb - 3))
+    p = float(2 * norm.sf(abs(np.arctanh(a["r"]) - np.arctanh(b["r"])) / se))
+    lo = r - np.sqrt((a["r"] - a["lo"]) ** 2 + (b["hi"] - b["r"]) ** 2)
+    hi = r + np.sqrt((a["hi"] - a["r"]) ** 2 + (b["r"] - b["lo"]) ** 2)
+    return dict(r=float(r), lo=float(lo), hi=float(hi), p=p)
 
 
-def gap(y: np.ndarray, x: np.ndarray, Z: np.ndarray, ambient: np.ndarray) -> float:
-    a, t = ambient == 1, ambient == 0
-    return residual_r(y[a], x[a], Z[a]) - residual_r(y[t], x[t], Z[t])
+def rank(Z: np.ndarray) -> int:
+    """Independent covariate columns in a design with intercept."""
+    return int(np.linalg.matrix_rank(np.column_stack([np.ones(len(Z)), Z]))) - 1 if len(Z) else 0
 
 
 def differences(sample: pd.DataFrame, tables: dict[str, pd.DataFrame]) -> pd.DataFrame:
     """Partial r within each note type and their difference: agreement given DEMOGRAPHICS; later self-report given
     step 07's "+ demographics" covariates."""
     people, llm = prepare(sample, tables)
-    resamples = config.DIFFERENCE_RESAMPLES
-    rng = np.random.default_rng(config.SEED)
     rows = []
     for questionnaire in schema.QUESTIONNAIRES:
         own = f"{config.OWN_BASELINE[questionnaire]}_baseline"
@@ -110,26 +112,15 @@ def differences(sample: pd.DataFrame, tables: dict[str, pd.DataFrame]) -> pd.Dat
             data = frame.reindex(columns=columns).astype(float).dropna()
             y, x, ambient = (data[c].to_numpy(float) for c in (outcome, "score", "ambient"))
             Z = data[[c for c in covariates if c != outcome]].to_numpy(float)
-            within = {}
+            within, k = {}, {}
             for note_type, flag in NOTE_TYPES.items():
                 m = ambient == flag
-                within[note_type] = stats.partial_r(y[m], x[m], Z[m])
+                within[note_type], k[note_type] = stats.partial_r(y[m], x[m], Z[m]), rank(Z[m])
                 rows.append(dict(questionnaire=questionnaire, result=result, note_type=note_type,
-                                 **{k: within[note_type][k] for k in ("n", "r", "lo", "hi", "p")}))
-            r = within["ambient AI"]["r"] - within["traditional"]["r"]
-            row = dict(questionnaire=questionnaire, result=result, note_type="difference", n=len(y), r=r,
-                       lo=np.nan, hi=np.nan, p=np.nan)
-            if np.isfinite(r):
-                shuffled = np.array([gap(y, x, Z, rng.permutation(ambient)) for _ in range(resamples)])
-                row["p"] = float((1 + np.sum(np.abs(shuffled) >= abs(r))) / (resamples + 1))
-                a, t = np.flatnonzero(ambient == 1), np.flatnonzero(ambient == 0)
-                boot = []
-                for _ in range(resamples):
-                    idx = np.concatenate([rng.choice(a, len(a)), rng.choice(t, len(t))])
-                    boot.append(gap(y[idx], x[idx], Z[idx], ambient[idx]))
-                boot = np.array(boot)
-                row["lo"], row["hi"] = (float(v) for v in np.nanpercentile(boot, [2.5, 97.5]))
-            rows.append(row)
+                                 **{key: within[note_type][key] for key in ("n", "r", "lo", "hi", "p")}))
+            rows.append(dict(questionnaire=questionnaire, result=result, note_type="difference", n=len(y),
+                             **fisher_difference(within["ambient AI"], within["traditional"], k["ambient AI"],
+                                                 k["traditional"])))
     return pd.DataFrame(rows)
 
 

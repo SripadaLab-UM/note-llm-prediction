@@ -43,6 +43,5 @@ CV_REPEATS = 10                  # outer splits averaged
 INNER_FOLDS = 10                 # folds for choosing the L2 penalty
 PENALTY_GRID = (-6, 4, 101)      # C from 1e-6 to 1e4, 101 log-spaced values
 BOOTSTRAP_RESAMPLES = 500        # for the AUC gain interval
-DIFFERENCE_RESAMPLES = 2000      # bootstrap resamples and shuffles for the note-type difference in r
 JOBS = -1                        # CPU cores for the cross-validation (-1 = all); results are the same
 SEED = 0                         # for folds and bootstrap resamples

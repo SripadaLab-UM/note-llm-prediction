@@ -73,7 +73,6 @@ def _rows(sample, tables, questionnaire, columns):
 
 
 def test_runs_on_the_synthetic_folder(synthetic_folder, tmp_path, monkeypatch):
-    monkeypatch.setattr(config, "DIFFERENCE_RESAMPLES", 20)
     monkeypatch.setattr("sys.argv", ["01_build_sample.py", str(synthetic_folder), str(tmp_path / "01")])
     first.main()
     monkeypatch.setattr("sys.argv", ["09_ambient.py", str(synthetic_folder), str(tmp_path / "01"),
@@ -120,7 +119,6 @@ def test_constant_baseline_gives_blanks(inputs):
 
 
 def test_difference_rows_are_the_partial_r_in_each_note_type(inputs, monkeypatch):
-    monkeypatch.setattr(config, "DIFFERENCE_RESAMPLES", 50)
     sample, tables = inputs
     table = step.differences(sample, tables)
     covariates = step.prediction_covariates("phq9", "+ demographics")
@@ -132,15 +130,18 @@ def test_difference_rows_are_the_partial_r_in_each_note_type(inputs, monkeypatch
                                    chosen[covariates].to_numpy())
         assert cell.loc[note_type, "n"] == expected["n"] > 0 and np.isclose(cell.loc[note_type, "r"], expected["r"])
     assert np.isclose(cell.loc["difference", "r"], cell.loc["ambient AI", "r"] - cell.loc["traditional", "r"])
-    assert 0 < cell.loc["difference", "p"] <= 1 and cell.loc["difference", "lo"] < cell.loc["difference", "hi"]
+    assert 0 < cell.loc["difference", "p"] <= 1
+    assert cell.loc["difference", "lo"] < cell.loc["difference", "r"] < cell.loc["difference", "hi"]
 
 
-def test_residual_r_matches_partial_r():
-    rng = np.random.default_rng(3)
-    Z = np.column_stack([rng.normal(size=80), np.ones(80)])                    # a constant column drops out
-    x = rng.normal(size=80)
-    y = x + Z[:, 0] + rng.normal(size=80)
-    assert np.isclose(step.residual_r(y, x, Z), stats.partial_r(y, x, Z)["r"])
+def test_fisher_difference_by_hand():
+    a = dict(n=80, r=0.6, **dict(zip(("lo", "hi"), stats.fisher_ci(0.6, 80, 5))))
+    b = dict(n=300, r=0.3, **dict(zip(("lo", "hi"), stats.fisher_ci(0.3, 300, 5))))
+    result = step.fisher_difference(a, b, 5, 5)
+    z = (np.arctanh(0.6) - np.arctanh(0.3)) / np.sqrt(1 / 72 + 1 / 292)
+    assert result["p"] == pytest.approx(2 * (1 - __import__("scipy").stats.norm.cdf(z)))
+    assert result["lo"] < 0.3 < result["hi"] and result["hi"] - 0.3 < 0.3 - result["lo"]      # Zou: asymmetric
+    assert np.isnan(step.fisher_difference(dict(a, r=np.nan), b, 5, 5)["p"])
 
 
 def test_difference_found_when_only_one_note_type_agrees(monkeypatch):
@@ -156,6 +157,5 @@ def test_difference_found_when_only_one_note_type_agrees(monkeypatch):
     monkeypatch.setattr(step.schema, "QUESTIONNAIRES", ["phq9"])
     monkeypatch.setattr(config, "DEMOGRAPHICS", ["age"])
     monkeypatch.setattr(step, "prediction_covariates", lambda q, s: ["age"])
-    monkeypatch.setattr(config, "DIFFERENCE_RESAMPLES", 200)
     row = step.differences(None, None).set_index(["result", "note_type"]).loc[("agreement", "difference")]
     assert row["r"] > 0.5 and row["lo"] > 0 and row["p"] < 0.01

@@ -120,17 +120,17 @@ def floor(table: pd.DataFrame, results: Path) -> None:
         style.sublabel(fig, ax.xaxis.label, style.CONTROLS)
     figures.save(fig, data, results, "supplement_floor")
 
-    pansi = table[(table["questionnaire"] == "pansi_neg") & table["tobit_p"].notna()]
+    pansi = table[table["questionnaire"] == "pansi_neg"]
     samples = {"analysis": "All", "baseline before the note": "Baseline survey before note"}
     name = lambda row: f"{samples[row['sample']]}, {WAVES[row['wave']].lower()}"
     rows = [[name(r), f"{int(r['n']):,}", f"{r['tobit_coef_per_sd']:.2f}", f"{r['tobit_statistic']:.1f}",
-             style.p(r["tobit_p"])] for _, r in pansi.iterrows()]
+             style.p(r["tobit_p"])] for _, r in pansi[pansi["tobit_p"].notna()].iterrows()]
     style.table(rows, ["Suicidal ideation (PANSI−)", "n", "LLM coefficient\nper SD", "LR χ²", "p"],
                 results / "supplement_floor_tobit", widths=[0.40, 0.12, 0.2, 0.14, 0.14])
     count = lambda v: DASH if pd.isna(v) else f"{int(v):,}"
     rows = [[name(r), f"{style.r(r['r_no_ideation'])} ({style.p(r['p_no_ideation'])})", count(r["n_no_ideation"]),
              f"{style.r(r['r_ideation'])} ({style.p(r['p_ideation'])})", count(r["n_ideation"])]
-            for _, r in pansi.iterrows()]
+            for _, r in pansi[pansi["n_no_ideation"].notna()].iterrows()]
     style.table(rows, ["Suicidal ideation (PANSI−)", "No ideation\npartial r (p)", "n", "Ideation\npartial r (p)",
                        "n"], results / "supplement_floor_split", widths=[0.40, 0.17, 0.13, 0.17, 0.13])
 
@@ -162,25 +162,24 @@ def global_rating(prediction: pd.DataFrame, bins: pd.DataFrame, concurrent: pd.D
 
     scores = {"global rating": "Global rating", "item sum": "Item sum"}
     rows, bold = [], set()
+    cell = lambda frame, s, r, p, n: [f"{style.r(frame.loc[s, r])} ({style.p(frame.loc[s, p])})",
+                                       f"{int(frame.loc[s, n]):,}"]
     for q, title in QUESTIONNAIRES.items():
         bold.add(len(rows))
-        rows.append([title, "", "", ""])
+        rows.append([title, "", "", "", ""])
         if primary is not None:
             c = primary[primary["questionnaire"] == q].set_index("score")
             if set(scores) <= set(c.index):
-                rows.append(["   Agreement, r (p)", *[f"{style.r(c.loc[s, 'r'])} ({style.p(c.loc[s, 'p'])})"
-                                                      for s in scores], f"{int(c.loc['global rating', 'n']):,}"])
+                rows.append(["   Agreement, r (p)", *[v for s in scores for v in cell(c, s, "r", "p", "n")]])
                 rows.append(["   Agreement, partial r (p)",
-                             *[f"{style.r(c.loc[s, 'r_adjusted'])} ({style.p(c.loc[s, 'p_adjusted'])})"
-                               for s in scores], f"{int(c.loc['global rating', 'n_adjusted']):,}"])
+                             *[v for s in scores for v in cell(c, s, "r_adjusted", "p_adjusted", "n_adjusted")]])
         for wave, head in WAVES.items():
             p = prediction[(prediction["sample"] == "analysis") & (prediction["questionnaire"] == q)
                            & (prediction["wave"] == wave)].set_index("score")
             if set(scores) <= set(p.index):
-                rows.append([f"   {head}, partial r (p)", *[f"{style.r(p.loc[s, 'r'])} ({style.p(p.loc[s, 'p'])})"
-                                                             for s in scores], f"{int(p.loc['global rating', 'n']):,}"])
-    style.table(rows, ["", *scores.values(), "n"], results / "supplement_global_table",
-                widths=[0.40, 0.22, 0.22, 0.16], bold=bold)
+                rows.append([f"   {head}, partial r (p)", *[v for s in scores for v in cell(p, s, "r", "p", "n")]])
+    style.table(rows, ["", "Global rating", "n", "Item sum", "n"], results / "supplement_global_table",
+                widths=[0.36, 0.2, 0.12, 0.2, 0.12], bold=bold)
 
 
 # ---------- subgroups ----------
@@ -298,7 +297,11 @@ def forest(table: pd.DataFrame, moderator: str, names, order: list, results: Pat
     size = table[(table["result"] == "agreement") & (table["questionnaire"] == "phq9")].set_index("level")["n"]
     first = [lv for o in order for lv in estimable if str(lv).lower() == o.lower()]
     levels = first + sorted((lv for lv in estimable if lv not in first), key=lambda lv: -size.get(lv, 0))
-    color = {lv: style.GROUPS[k] if k < len(style.GROUPS) else style.SURVEY for k, lv in enumerate(levels)}
+    if not levels:
+        return
+    if len(levels) > len(style.GROUPS):
+        raise ValueError(f"{moderator}: {len(levels)} groups, more than the {len(style.GROUPS)} group colors")
+    color = dict(zip(levels, style.GROUPS))
     columns = [("agreement", "baseline", "Agreement"), *[("prediction", w, head) for w, head in WAVES.items()]]
     fig, axes = plt.subplots(len(QUESTIONNAIRES), len(columns), figsize=style.size("full", 0.8 + 0.09 * len(levels)),
                              sharey=True, squeeze=False)
@@ -384,7 +387,7 @@ def setting_casemix(table: pd.DataFrame, results: Path) -> None:
 
 
 def visit_casemix(table: pd.DataFrame, results: Path) -> None:
-    columns = [((table["moderator"] == "visit format") & (table["group"] == "all"), "All")]
+    columns = [((table["moderator"] == "visit format") & (table["group"] == "all"), "All with\na format")]
     for group in ("Video", "In person"):
         if group in set(table.loc[table["moderator"] == "visit format", "group"]):
             columns.append(((table["moderator"] == "visit format") & (table["group"] == group),
