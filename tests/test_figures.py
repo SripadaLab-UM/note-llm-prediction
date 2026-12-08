@@ -25,6 +25,10 @@ def _outputs(folder):
                        llm_hi=d / 2 + 1, fit_intercept=0, fit_slope=0.5,
                        fit_x_mean=5.5, fit_x_ss=82.5, fit_residual_sd=1) for q in QUESTIONNAIRES for d in range(1, 11)]).to_csv(
         folder / "concurrent_bins.csv", index=False)
+    pd.DataFrame([dict(questionnaire=q, line=line, band=band, median_weeks=(low + 10) / 7, n=n, r=0.2, lo=0.05,
+                       hi=0.35, p=0.01)
+                  for q in QUESTIONNAIRES for line, n in (("note", 80), ("baseline survey", 90))
+                  for band, (low, _) in config.HORIZON_BANDS.items()]).to_csv(folder / "horizon.csv", index=False)
     pd.DataFrame([dict(group=g, wave=w, n=300, events=40, auc_without=0.7, auc_with=0.75, gain=0.05, lo=0.01,
                        hi=0.09, p=0.02, lrt_p=0.01) for g in ("all", "no ideation at baseline") for w in step.WAVES]).to_csv(
         folder / "ideation.csv", index=False)
@@ -38,11 +42,13 @@ def test_each_figure_and_its_data(tmp_path, monkeypatch):
     monkeypatch.setattr("sys.argv", ["10_figures.py", str(tmp_path), str(tmp_path / "results")])
     step.main()
     results = tmp_path / "results"
-    for name in ("figure1", "figure2", "figure3", "figure4"):
+    for name in ("figure1", "figure1b", "figure2", "figure3", "figure4"):
         assert (results / f"{name}.png").stat().st_size > 0
     assert not (results / "efigure1.png").exists()                  # step 09 outputs absent: skipped
     figure1 = pd.read_csv(results / "figure1_data.csv")
     assert set(figure1["covariates"]) == {"+ demographics"} and len(figure1) == 2 * 4 * 2
+    figure1b = pd.read_csv(results / "figure1b_data.csv")             # baseline bands under 100 people: not drawn
+    assert set(figure1b["line"]) == {"note"} and len(figure1b) == 4 * len(config.HORIZON_BANDS)
     assert len(pd.read_csv(results / "figure2_data.csv")) == 40
     assert len(pd.read_csv(results / "figure4_data.csv")) == 4
     tables = (results / "tables.md").read_text()

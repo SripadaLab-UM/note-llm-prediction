@@ -57,6 +57,11 @@ Figures from the study data. The values each one plots are in `results/<figure>_
 ![Figure 1](results/figure1.png)
 
 ---
+### Prediction by time to the later survey
+
+![Figure 1B](results/figure1b.png)
+
+---
 ### Concurrent validity of LLM ratings
 
 ![Figure 2](results/figure2.png)
@@ -147,7 +152,7 @@ python 03_deidentify.py synthetic/data outputs outputs --run-filter privacy-filt
 | [04_score_notes.py](04_score_notes.py) | language-model answers to each item, and overall ratings, checked against their prompts |
 | [05_table1.py](05_table1.py) | participant characteristics and timing |
 | [06_concurrent_validity.py](06_concurrent_validity.py) | language-model scores against the baseline self-report |
-| [07_prediction.py](07_prediction.py) | language-model scores and later self-report, beyond baseline |
+| [07_prediction.py](07_prediction.py) | language-model scores and later self-report, beyond baseline, and by time to the later survey |
 | [08_suicidal_ideation.py](08_suicidal_ideation.py) | language-model score and later suicidal ideation (AUC gain) |
 | [09_ambient.py](09_ambient.py) | results by note type (ambient AI documentation or not) |
 | [10_figures.py](10_figures.py) | figures, the values each plots, and summary tables |

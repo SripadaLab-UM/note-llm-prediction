@@ -4,10 +4,14 @@
     python 07_prediction.py <input folder> <step 01 output folder> <output folder>
 
 Partial r with later self-report under four nested covariate sets, also where the baseline survey came before
-the note.
+the note. By time to the later survey (Figure 1B, every eligible note, week 6 and week 18 pooled): the note's partial
+r given the baseline survey, and the baseline survey's given the note, each also given the other covariates, the wave
+and both time gaps (baseline survey to note, note to later survey), in bands of days from the note or from the
+baseline survey to the later survey; a participant's earlier wave if both fall in one band.
 
 Writes to the output folder:
     prediction.csv  sample, questionnaire, wave, covariates, n, r, lo, hi, p, r2_without, r2_with, delta_r2
+    horizon.csv     questionnaire, line (note or baseline survey), band, median_weeks, n, r, lo, hi, p
 """
 import argparse
 from pathlib import Path
@@ -73,6 +77,46 @@ def build(sample: pd.DataFrame, tables: dict[str, pd.DataFrame]) -> pd.DataFrame
     return pd.DataFrame(rows)
 
 
+def horizon(sample: pd.DataFrame, tables: dict[str, pd.DataFrame]) -> pd.DataFrame:
+    """One row per questionnaire, line and band of config.HORIZON_BANDS."""
+    people = sample[sample["eligible"]].merge(tables["participants"], on="person", how="left", validate="one_to_one")
+    people = people.set_index("person")
+    codes = demographic_codes(people)
+    people = people.drop(columns=codes.columns, errors="ignore").join(codes)
+    llm = llm_scores(tables["llm_items"], tables["llm_global"])
+    llm = llm[llm["version"] == config.PRIMARY_VERSION].merge(people[["visit"]].reset_index(), on=["person", "visit"])
+    rows = []
+    for questionnaire in schema.QUESTIONNAIRES:
+        score = llm[llm["questionnaire"] == questionnaire].set_index("person")["item_sum"]
+        last = covariates(questionnaire, "+ demographics")
+        waves = []
+        for k, wave in enumerate(config.OUTCOME_WAVES):
+            outcome = f"{config.OWN_BASELINE[questionnaire]}_{wave}"
+            waves.append(people.assign(score=score.reindex(people.index), wave=float(k),
+                                       outcome=people[outcome] if outcome in people else np.nan,
+                                       survey_day=people[f"day_{wave}"]))
+        frame = pd.concat(waves).reset_index()
+        frame["gap"] = (frame["note_day"] - frame["day_baseline"]) / 30            # months, baseline survey to note
+        frame["to_survey"] = (frame["survey_day"] - frame["note_day"]) / 30         # months, note to later survey
+        columns = ["person", "score", "outcome", "wave", "gap", "to_survey", "survey_day", "note_day",
+                   "day_baseline", *last]
+        frame = frame.reindex(columns=columns)
+        frame[columns[1:]] = frame[columns[1:]].astype(float)
+        frame = frame.dropna()
+        for line, start, predictor, others in (("note", "note_day", "score", last),
+                                               ("baseline survey", "day_baseline", last[0], [*last[1:], "score"])):
+            days = frame["survey_day"] - frame[start]
+            for band, (low, high) in config.HORIZON_BANDS.items():
+                inside = (days >= low) & (days <= high if high is not None else True)
+                chosen = frame[inside].sort_values("wave", kind="stable").drop_duplicates("person")
+                result = stats.partial_r(chosen["outcome"].to_numpy(), chosen[predictor].to_numpy(),
+                                         chosen[[*others, "wave", "gap", "to_survey"]].to_numpy())
+                rows.append(dict(questionnaire=questionnaire, line=line, band=band,
+                                 median_weeks=float(days[chosen.index].median() / 7) if len(chosen) else np.nan,
+                                 **{name: result[name] for name in ("n", "r", "lo", "hi", "p")}))
+    return pd.DataFrame(rows)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("inputs", type=Path)
@@ -86,6 +130,9 @@ def main() -> None:
     a.outputs.mkdir(parents=True, exist_ok=True)
     result.to_csv(a.outputs / "prediction.csv", index=False)
     print(result.round(3).to_string(index=False))
+    times = horizon(sample, tables)
+    times.to_csv(a.outputs / "horizon.csv", index=False)
+    print(times.round(3).to_string(index=False))
 
 
 if __name__ == "__main__":
