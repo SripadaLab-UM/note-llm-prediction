@@ -17,7 +17,6 @@ Language models read each participant's intake note and answered the PHQ-9, GAD-
 - **Agreement.** LLM ratings agree with the baseline self-report: r = [ ] to [ ] across the four questionnaires.
 - **Prediction.** The rating predicts self-report at week 6 beyond baseline symptoms, traits and demographics (partial r = [ ] to [ ]); by week 18, [ ].
 - **Suicidal ideation.** Beyond baseline PANSI and demographics, adding the rating raises the AUC for later ideation by [ ], and by [ ] in people without ideation at baseline.
-- **No copied scores.** Every questionnaire result copied into the note is removed before rating, and so are identifiers. Agreement stays at r = [ ] to [ ] (raw note: [ ] to [ ]).
 - **Note type.** [ambient AI and traditional notes result].
 
 ## How it works
