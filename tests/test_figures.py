@@ -309,3 +309,12 @@ def test_table2_with_a_missing_n(tmp_path):
     step.style.apply()
     step.table2(concurrent, tmp_path)
     assert (tmp_path / "table2_data.csv").exists()
+
+
+def test_table_refuses_a_header_wider_than_its_column(tmp_path):
+    step.style.apply()
+    with pytest.raises(ValueError, match="wider than its column"):
+        step.style.table([["a", "1", "2"]], ["", "Condition-focused clinic", "Initial consultation (UHS)"],
+                         tmp_path / "t", widths=[0.8, 0.1, 0.1])
+    step.style.table([["a", "1", "2"]], ["", "Condition-\nfocused", "Initial"], tmp_path / "t",
+                     widths=[0.5, 0.25, 0.25])

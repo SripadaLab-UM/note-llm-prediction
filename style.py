@@ -106,7 +106,8 @@ def sublabel(fig, label, text: str) -> None:
 def table(rows: list[list[str]], header: list[str], out, widths: list[float] | None = None,
           bold: set[int] = frozenset(), width: str = "full") -> None:
     """Three-rule table as PDF and PNG, and its cells as <out>_data.csv. First column left, the rest right; rows in
-    `bold` (0-based) are group headings; each three leading spaces in a first cell indent it one level."""
+    `bold` (0-based) are group headings; each three leading spaces in a first cell indent it one level. Refuses a
+    cell wider than its column."""
     ncol = len(header)
     widths = widths or [0.34] + [0.66 / (ncol - 1)] * (ncol - 1)
     head_lines = max(h.count("\n") + 1 for h in header)
@@ -118,22 +119,31 @@ def table(rows: list[list[str]], header: list[str], out, widths: list[float] | N
     ax.set_ylim(height, 0)
     ax.axis("off")
     xs = np.cumsum([0, *widths[:-1]])
+    texts = []
     y = 0.02
     ax.plot([0, 1], [y, y], color=INK, lw=1.1)
     head = line * 0.6 * head_lines + line * 0.3
     for x, w, text in zip(xs, widths, header):
-        ax.text(x + w - 0.008 if x else 0, y + head / 2, text, ha="right" if x else "left", va="center_baseline",
-                fontsize=SIZE["table"], fontweight="bold", linespacing=1.1, multialignment="right" if x else "left")
+        texts.append((x, w, ax.text(x + w - 0.008 if x else 0, y + head / 2, text, ha="right" if x else "left",
+                                    va="center_baseline", fontsize=SIZE["table"], fontweight="bold", linespacing=1.1,
+                                    multialignment="right" if x else "left")))
     y += head
     ax.plot([0, 1], [y, y], color=INK, lw=0.6)
     for k, row in enumerate(rows):
         yy = y + line * (k + 0.5) + line * 0.15
         for x, w, text in zip(xs, widths, row):
             indent = 0.02 * ((len(text) - len(text.lstrip(" "))) // 3) if not x else 0
-            ax.text(x + w - 0.008 if x else indent, yy, text if x else text.strip(), ha="right" if x else "left",
-                    va="center_baseline", fontsize=SIZE["table"], fontweight="bold" if k in bold else "normal")
+            texts.append((x, w, ax.text(x + w - 0.008 if x else indent, yy, text if x else text.strip(),
+                                        ha="right" if x else "left", va="center_baseline", fontsize=SIZE["table"],
+                                        fontweight="bold" if k in bold else "normal")))
     y += line * len(rows) + line * 0.3
     ax.plot([0, 1], [y, y], color=INK, lw=1.1)
+    renderer = fig.canvas.get_renderer()
+    for x, w, text in texts:
+        left, right = ax.transData.inverted().transform(text.get_window_extent(renderer))[:, 0]
+        if (left < x if x else right > w) and text.get_text():
+            plt.close(fig)
+            raise ValueError(f"{Path(out).name}: {text.get_text()!r} is wider than its column")
     save(fig, out)
     with open(Path(out).parent / f"{Path(out).stem}_data.csv", "w", newline="") as f:
         csv.writer(f).writerows([[c.replace("\n", " ") for c in header], *[[c.strip() for c in row] for row in rows]])

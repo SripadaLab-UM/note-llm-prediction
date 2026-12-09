@@ -206,3 +206,12 @@ def test_figures_skip_what_cannot_be_drawn(tmp_path):
     many = pd.DataFrame([dict(r, level=f"g{k}", r=0.3, lo=0.1, hi=0.5) for k in range(6) for r in rows[:1]])
     with pytest.raises(ValueError, match="6 groups"):
         figures.forest(many, "m", str, [], tmp_path, "many")
+
+
+def test_visit_casemix_headers_fit_every_service(tmp_path):
+    groups = [("visit format", g) for g in ("all", "Video", "In person")]
+    groups += [("service", g) for g in figures.SERVICE_ORDER]
+    table = pd.DataFrame([dict(moderator=m, group=g, measure="participants", value=100, sd=np.nan) for m, g in groups])
+    figures.style.apply()
+    figures.visit_casemix(table, tmp_path)
+    assert (tmp_path / "supplement_visit_casemix.png").stat().st_size > 0

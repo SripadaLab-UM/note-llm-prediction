@@ -21,6 +21,7 @@ with its cells in <name>_data.csv. Items whose step 11 output is missing are ski
 """
 import argparse
 import importlib
+import textwrap
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -395,7 +396,7 @@ def visit_casemix(table: pd.DataFrame, results: Path) -> None:
     services = [g for g in table.loc[table["moderator"] == "service", "group"].unique() if g != "all"]
     for group in [g for g in SERVICE_ORDER if g in services] + [g for g in services if g not in SERVICE_ORDER]:
         columns.append(((table["moderator"] == "service") & (table["group"] == group),
-                        str(LEVELS.get(group, group)).replace(" ", "\n", 1)))
+                        "\n".join(textwrap.wrap(str(LEVELS.get(group, group)), 12))))
     casemix_table(table[table["moderator"].isin(["visit format", "service"])], columns, results,
                   "supplement_visit_casemix", width="landscape")
 
