@@ -12,7 +12,7 @@ Writes to the results folder:
     figure1b        prediction by time to the later survey (step 07)
     figure2         LLM rating by bin of the baseline self-report (step 06)
     figure3         agreement with the baseline self-report by note version (step 06)
-    figure4         prediction of later suicidal ideation (step 08); * likelihood-ratio p < .05
+    figure4         prediction of later suicidal ideation (step 08); * bootstrap p of the gain < .05
     efigure1        results by note type (step 09)
     table1, table2  participant characteristics (step 05), agreement at the primary version (step 06); also CSV
     tables.md       the same two tables as text
@@ -295,7 +295,7 @@ def figure4(ideation: pd.DataFrame, results: Path) -> None:
                                         shrinkB=3.5))
         ax.plot(row["auc_without"], y, "o", color=style.SURVEY, ms=7, zorder=3)
         ax.plot(row["auc_with"], y, "o", color=style.LLM, ms=7, zorder=4)
-        star = "*" if pd.notna(row["lrt_p"]) and row["lrt_p"] < 0.05 else ""
+        star = "*" if pd.notna(row["p"]) and row["p"] < 0.05 else ""
         gain = f"+{style.r(row['gain'])}" if pd.notna(row["gain"]) and row["gain"] >= 0 else style.r(row["gain"])
         ax.text(1.0, y, f"{gain}{star}\n({style.ci(row['lo'], row['hi'])})", transform=ax.get_yaxis_transform(),
                 ha="left", va="center", fontsize=style.SIZE["note"], linespacing=1.2)
