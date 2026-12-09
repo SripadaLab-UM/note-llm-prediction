@@ -3,7 +3,8 @@
 
     python 10_figures.py <step outputs folder> <results folder> [--points <input folder>]
 
-Reads steps 05-09's outputs, skipping figures without inputs; --points writes figure2_points to outputs only. Each
+Reads steps 05-09's outputs, skipping figures without inputs; --points writes figure2_points and
+supplement_global_points (Figure 2 and the supplement's global rating, a dot per person) to outputs only. Each
 figure as PNG (300 dpi) and PDF at the printed size, with the values it plots in <name>_data.csv.
 
 Writes to the results folder:
@@ -209,14 +210,22 @@ def figure2(bins: pd.DataFrame, concurrent: pd.DataFrame | None, results: Path) 
     save(fig, data, results, "figure2")
 
 
+POINTS = {"figure2_points": ("item_sum", "Self-report", "LLM rating"),
+          "supplement_global_points": ("global", "Baseline survey", "LLM global rating")}
+
+
 def figure2_points(inputs: Path, outputs: Path, concurrent: pd.DataFrame | None) -> None:
-    """Figure 2 with one dot per person (jittered sideways) and the least-squares line fitted to the dots, from the
-    lowest to the highest self-report. Participant-level: written to the outputs folder, never to results."""
+    """Figure 2 and the supplement's global rating with one dot per person (jittered sideways) and the least-squares
+    line fitted to the dots, from the lowest to the highest self-report. Participant-level: outputs folder only."""
     step06 = importlib.import_module("06_concurrent_validity")
     tables = read_inputs(inputs, ["participants", "llm_items", "llm_global"])
     sample = pd.read_csv(outputs / "sample.csv", dtype={"person": str, "visit": str}, keep_default_na=False,
                          na_values=[""])
-    people = step06.pairs(sample, tables)
+    for name, (score, xlabel, ylabel) in POINTS.items():
+        points(step06.pairs(sample, tables, score), concurrent, step06.SCORES[score], xlabel, ylabel, outputs / name)
+
+
+def points(people: dict, concurrent: pd.DataFrame | None, score: str, xlabel: str, ylabel: str, path: Path) -> None:
     fig, axes = plt.subplots(2, 2, figsize=style.size("full", 0.92))
     for ax, (q, title) in zip(axes.ravel(), QUESTIONNAIRES.items()):
         both = people.get(q, pd.DataFrame(columns=["own", "llm"]))
@@ -230,11 +239,11 @@ def figure2_points(inputs: Path, outputs: Path, concurrent: pd.DataFrame | None)
                 x0, x1 = both["own"].min(), both["own"].max()
                 ax.plot([x0, x1], [fit["intercept"] + fit["slope"] * x0, fit["intercept"] + fit["slope"] * x1],
                         color=style.INK, lw=1.4, zorder=3)
-        scatter_panel(ax, q, title, low, top, concurrent)
-    fig.supxlabel("Self-report", fontsize=style.SIZE["label"], fontweight="bold")
-    fig.supylabel("LLM rating", fontsize=style.SIZE["label"], fontweight="bold")
+        scatter_panel(ax, q, title, low, top, concurrent, score)
+    fig.supxlabel(xlabel, fontsize=style.SIZE["label"], fontweight="bold")
+    fig.supylabel(ylabel, fontsize=style.SIZE["label"], fontweight="bold")
     fig.tight_layout(h_pad=1.5, w_pad=2)
-    style.save(fig, outputs / "figure2_points")
+    style.save(fig, path)
 
 
 def figure3(concurrent: pd.DataFrame, results: Path) -> None:
@@ -505,7 +514,7 @@ def main() -> None:
     ap.add_argument("outputs", type=Path)
     ap.add_argument("results", type=Path)
     ap.add_argument("--points", type=Path, metavar="INPUTS",
-                    help="also draw Figure 2 with every person's point into the outputs folder, from this input folder")
+                    help="also draw the dot versions into the outputs folder, from this input folder")
     a = ap.parse_args()
     if a.points and a.outputs.resolve() == a.results.resolve():
         ap.error("--points writes a participant-level figure: the results folder must differ from the outputs folder")
