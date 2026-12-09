@@ -150,11 +150,11 @@ def figure1b(horizon: pd.DataFrame, results: Path) -> None:
     fig.supylabel("Partial r", fontsize=style.SIZE["label"], fontweight="bold")
     fig.supxlabel("Weeks to later survey", fontsize=style.SIZE["label"], fontweight="bold")
     fig.legend(handles=[Line2D([], [], color=style.LLM, marker="o",
-                               label="Intake note, weeks from the note; controlling for baseline survey + covariates"
+                               label="Intake note, controlling for baseline survey + covariates"
                                      "\n+ time gaps (baseline to note, note to follow-up)"),
                         Line2D([], [], color=style.SURVEY, marker="o", lw=0,
-                               label="Baseline survey, weeks from the baseline survey; controlling for intake note"
-                                     "\n+ covariates + time gaps (baseline to note, baseline to follow-up)")],
+                               label="Baseline survey, controlling for intake note + covariates"
+                                     "\n+ time gaps (baseline to note, baseline to follow-up)")],
                loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=1)
     fig.tight_layout(h_pad=2.2, w_pad=1.5)
     save(fig, data, results, "figure1b")
@@ -289,10 +289,11 @@ def figure3(concurrent: pd.DataFrame, results: Path) -> None:
 
 def figure4(ideation: pd.DataFrame, results: Path) -> None:
     groups = {"all": "All participants", "no ideation at baseline": "No ideation at baseline"}
-    controls = {"all": "baseline PANSI\u2212 and demographics", "no ideation at baseline": "demographics"}
+    controls = {"all": "controlling for baseline\nPANSI\u2212 and demographics",
+                "no ideation at baseline": "controlling for demographics"}
     data = ideation.set_index(["group", "wave"])
     keys = [(g, w) for g in groups for w in WAVES if (g, w) in data.index]
-    fig, ax = plt.subplots(figsize=style.size("full", 0.5))
+    fig, ax = plt.subplots(figsize=style.size("full", 0.6))
     ys = np.arange(len(keys))[::-1]
     ax.axvline(0.5, color=style.REF, lw=0.9, zorder=1)
     labels = []
@@ -308,7 +309,7 @@ def figure4(ideation: pd.DataFrame, results: Path) -> None:
         gain = f"+{style.r(row['gain'])}" if pd.notna(row["gain"]) and row["gain"] >= 0 else style.r(row["gain"])
         ax.text(1.0, y, f"{gain}{star}\n({style.ci(row['lo'], row['hi'])})", transform=ax.get_yaxis_transform(),
                 ha="left", va="center", fontsize=style.SIZE["note"], linespacing=1.2)
-        labels.append(f"{groups[key[0]]}, {WAVES[key[1]].lower()}\ncontrolling for {controls[key[0]]}\n"
+        labels.append(f"{groups[key[0]]}, {WAVES[key[1]].lower()}\n{controls[key[0]]}\n"
                       f"{int(row['events'])} of {int(row['n'])} with ideation")
     ax.text(1.0, len(keys) - 0.45, "Gain (95% CI)", transform=ax.get_yaxis_transform(), ha="left", va="bottom",
             fontsize=style.SIZE["note"], fontweight="bold")
