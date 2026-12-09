@@ -289,7 +289,7 @@ def figure3(concurrent: pd.DataFrame, results: Path) -> None:
 
 def figure4(ideation: pd.DataFrame, results: Path) -> None:
     groups = {"all": "All participants", "no ideation at baseline": "No ideation at baseline"}
-    without = {"all": "baseline PANSI\u2212 + demographics", "no ideation at baseline": "demographics"}
+    controls = {"all": "baseline PANSI\u2212 and demographics", "no ideation at baseline": "demographics"}
     data = ideation.set_index(["group", "wave"])
     keys = [(g, w) for g in groups for w in WAVES if (g, w) in data.index]
     fig, ax = plt.subplots(figsize=style.size("full", 0.5))
@@ -308,7 +308,7 @@ def figure4(ideation: pd.DataFrame, results: Path) -> None:
         gain = f"+{style.r(row['gain'])}" if pd.notna(row["gain"]) and row["gain"] >= 0 else style.r(row["gain"])
         ax.text(1.0, y, f"{gain}{star}\n({style.ci(row['lo'], row['hi'])})", transform=ax.get_yaxis_transform(),
                 ha="left", va="center", fontsize=style.SIZE["note"], linespacing=1.2)
-        labels.append(f"{groups[key[0]]}, {WAVES[key[1]].lower()}\nwithout: {without[key[0]]}\n"
+        labels.append(f"{groups[key[0]]}, {WAVES[key[1]].lower()}\ncontrolling for {controls[key[0]]}\n"
                       f"{int(row['events'])} of {int(row['n'])} with ideation")
     ax.text(1.0, len(keys) - 0.45, "Gain (95% CI)", transform=ax.get_yaxis_transform(), ha="left", va="bottom",
             fontsize=style.SIZE["note"], fontweight="bold")
