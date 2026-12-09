@@ -400,7 +400,7 @@ def table1(table: pd.DataFrame, results: Path) -> None:
     yes_no("Any suicidal ideation at baseline", "Any suicidal ideation, n (%)")
     bold.add(len(rows))
     rows.append(["Later survey completed, n (%)", *[""] * len(samples)])
-    for wave in ("week 6", "week 18", "month 12"):
+    for wave in ("week 6", "week 18"):
         yes_no(f"Completed {wave} survey after the note", wave[0].upper() + wave[1:])
     names = {"analysis": "Analysis sample", "all index notes": "All index notes"}
     header = [""]

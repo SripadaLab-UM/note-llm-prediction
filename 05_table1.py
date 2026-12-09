@@ -74,7 +74,7 @@ def table1(people: pd.DataFrame) -> pd.DataFrame:
     ideation = column(people, "pansi_neg_total_baseline")
     rows += categorical("Any suicidal ideation at baseline",
                         yes_no((ideation > config.IDEATION_THRESHOLD).where(ideation.notna())), total, YES_NO)
-    for wave, label in (("week6", "week 6"), ("week18", "week 18"), ("month12", "month 12")):
+    for wave, label in (("week6", "week 6"), ("week18", "week 18")):      # month 12 not reported
         rows += categorical(f"Completed {label} survey after the note", yes_no(people[f"day_{wave}"].notna()), total,
                             YES_NO)
     return pd.DataFrame(rows)
@@ -84,8 +84,7 @@ def timing(people: pd.DataFrame) -> pd.DataFrame:
     """Days from the baseline survey to the note and from the note to each later survey: n, median, IQR."""
     intervals = {"baseline to note": people["note_day"] - people["day_baseline"],
                  "note to week 6": people["day_week6"] - people["note_day"],
-                 "note to week 18": people["day_week18"] - people["note_day"],
-                 "note to month 12": people["day_month12"] - people["note_day"]}
+                 "note to week 18": people["day_week18"] - people["note_day"]}
     rows = []
     for interval, days in intervals.items():
         days = days.dropna()
