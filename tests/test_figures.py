@@ -123,13 +123,17 @@ def test_points_version_goes_to_the_outputs_folder(tmp_path, monkeypatch):
     rng = np.random.default_rng(0)
     own = pd.Series(rng.integers(0, 27, 60).astype(float))
     both = pd.DataFrame({"own": own, "llm": 1 + 0.5 * own + rng.normal(0, 1, 60)})
-    monkeypatch.setattr(step06, "pairs", lambda sample, tables: {q: both for q in QUESTIONNAIRES})
+    scores = []
+    monkeypatch.setattr(step06, "pairs",
+                        lambda sample, tables, score: scores.append(score) or {q: both for q in QUESTIONNAIRES})
     monkeypatch.setattr(step, "read_inputs", lambda folder, names: {})
     pd.DataFrame({"person": ["p"]}).to_csv(tmp_path / "sample.csv", index=False)
     monkeypatch.setattr("sys.argv", ["10_figures.py", str(tmp_path), str(tmp_path / "results"), "--points", "in"])
     step.main()
-    assert (tmp_path / "figure2_points.png").stat().st_size > 0
-    assert not (tmp_path / "results" / "figure2_points.png").exists()
+    assert scores == ["item_sum", "global"]
+    for name in ("figure2_points", "supplement_global_points"):
+        assert (tmp_path / f"{name}.png").stat().st_size > 0
+        assert not (tmp_path / "results" / f"{name}.png").exists()
 
 
 def test_line_matches_polyfit():
@@ -237,7 +241,9 @@ def test_points_with_one_self_report_value(tmp_path, monkeypatch):
     _outputs(tmp_path)
     step06 = importlib.import_module("06_concurrent_validity")
     both = pd.DataFrame({"own": [0.0] * 20, "llm": np.linspace(0, 5, 20)})
-    monkeypatch.setattr(step06, "pairs", lambda sample, tables: {q: both for q in QUESTIONNAIRES})
+    scores = []
+    monkeypatch.setattr(step06, "pairs",
+                        lambda sample, tables, score: scores.append(score) or {q: both for q in QUESTIONNAIRES})
     monkeypatch.setattr(step, "read_inputs", lambda folder, names: {})
     pd.DataFrame({"person": ["p"]}).to_csv(tmp_path / "sample.csv", index=False)
     monkeypatch.setattr("sys.argv", ["10_figures.py", str(tmp_path), str(tmp_path / "results"), "--points", "in"])
