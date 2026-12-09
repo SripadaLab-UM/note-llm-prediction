@@ -296,11 +296,13 @@ def test_efigure1_axis_holds_every_interval(tmp_path):
     assert ax.get_xlim()[0] <= -0.55 and ax.get_xlim()[1] >= 0.97
 
 
-def test_figure4_row_names_the_model_without_the_score(tmp_path):
+def test_figure4_row_names_what_the_model_controls_for(tmp_path):
     ideation = pd.DataFrame([dict(group=g, wave="week6", n=300, events=40, auc_without=0.6, auc_with=0.7, gain=0.1,
                                   lo=0.0, hi=0.2, p=0.01) for g in ("all", "no ideation at baseline")])
     labels = [t.get_text() for t in _figure(step.figure4, ideation, tmp_path)["ax"].get_yticklabels()]
-    assert "without: baseline PANSI\u2212 + demographics" in labels[0] and "without: demographics\n" in labels[1]
+    assert labels == ["All participants, week 6\ncontrolling for baseline\nPANSI\u2212 and demographics\n"
+                      "40 of 300 with ideation",
+                      "No ideation at baseline, week 6\ncontrolling for demographics\n40 of 300 with ideation"]
 
 
 def test_table2_with_a_missing_n(tmp_path):
