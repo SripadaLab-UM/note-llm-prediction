@@ -8,3 +8,4 @@ pingouin==0.7.0
 matplotlib==3.11.2
 openai==3.40.0
 pytest
+pytest-xdist
