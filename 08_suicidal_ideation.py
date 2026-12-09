@@ -4,11 +4,11 @@
     python 08_suicidal_ideation.py <input folder> <step 01 output folder> <output folder>
 
 Any ideation at each later wave, everyone and those without ideation at baseline: cross-validated AUC with and
-without the LLM score (bootstrap 95% CI) and its likelihood-ratio test. Each cell takes hours (config.JOBS).
+without the LLM score; 95% CI and p of the gain by bootstrapping participants. Each cell takes hours (config.JOBS).
 
 Writes to the output folder, a row as each cell finishes:
     ideation.csv  group, wave, n, events, auc_without, auc_with, gain, lo, hi, p, redraws (bootstrap resamples drawn
-                  again), lrt_statistic, lrt_df, lrt_p, c_without, c_with (the C chosen on all rows)
+                  again), c_without, c_with (the C chosen on all rows); p = 2 / 501 means no resample crossed zero
 """
 import argparse
 from pathlib import Path
@@ -24,7 +24,7 @@ from scores import demographic_codes, llm_scores
 BASELINE = "pansi_neg_total_baseline"
 GROUPS = {"all": [BASELINE, *config.DEMOGRAPHICS], "no ideation at baseline": config.DEMOGRAPHICS}
 COLUMNS = ["group", "wave", "n", "events", "auc_without", "auc_with", "gain", "lo", "hi", "p", "redraws",
-           "lrt_statistic", "lrt_df", "lrt_p", "c_without", "c_with"]
+           "c_without", "c_with"]
 
 
 def fewest() -> int:
@@ -60,9 +60,7 @@ def rows(sample: pd.DataFrame, tables: dict[str, pd.DataFrame]):
     for group, wave, X0, X1, y in cells(sample, tables):
         row = dict(group=group, wave=wave, n=len(y), events=int(y.sum()))
         if min(y.sum(), len(y) - y.sum()) >= fewest():
-            test = stats.lrt(X0, X1, y)
             row.update({k: v for k, v in stats.auc_gain(X0, X1, y).items() if k not in row},
-                       lrt_statistic=test["statistic"], lrt_df=test["df"], lrt_p=test["p"],
                        c_without=stats.chosen_c(X0, y), c_with=stats.chosen_c(X1, y))
         yield row
 

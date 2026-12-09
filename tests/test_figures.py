@@ -32,7 +32,7 @@ def _outputs(folder):
                   for q in QUESTIONNAIRES for line, n in (("note", 80), ("baseline survey", 90))
                   for band, (low, _) in config.HORIZON_BANDS.items()]).to_csv(folder / "horizon.csv", index=False)
     pd.DataFrame([dict(group=g, wave=w, n=300, events=40, auc_without=0.7, auc_with=0.75, gain=0.05, lo=0.01,
-                       hi=0.09, p=0.02, lrt_p=0.01) for g in ("all", "no ideation at baseline") for w in step.WAVES]).to_csv(
+                       hi=0.09, p=0.02) for g in ("all", "no ideation at baseline") for w in step.WAVES]).to_csv(
         folder / "ideation.csv", index=False)
     pd.DataFrame([dict(sample="analysis", characteristic="Participants", category="", n=100),
                   dict(sample="analysis", characteristic="Age, y", category="", n=100, mean=35.2, sd=14.9),
@@ -153,7 +153,7 @@ def test_points_refused_when_results_is_the_outputs_folder(tmp_path, monkeypatch
 
 def test_figure4_axis_holds_every_auc(tmp_path):
     ideation = pd.DataFrame([dict(group="all", wave="week6", n=300, events=40, auc_without=0.34, auc_with=0.97,
-                                  gain=0.63, lo=0.5, hi=0.7, p=0.01, lrt_p=0.01)])
+                                  gain=0.63, lo=0.5, hi=0.7, p=0.01)])
     step.style.apply()
     captured = {}
     original = step.save
@@ -220,17 +220,17 @@ def test_number_format_has_no_leading_zero_and_a_true_minus():
 
 def test_figure4_star_on_a_negative_gain(tmp_path):
     ideation = pd.DataFrame([dict(group="all", wave="week6", n=300, events=40, auc_without=0.8, auc_with=0.7,
-                                  gain=-0.1, lo=-0.15, hi=-0.05, p=0.01, lrt_p=0.01)])
+                                  gain=-0.1, lo=-0.15, hi=-0.05, p=0.01)])
     texts = [a.get_text() for a in _figure(step.figure4, ideation, tmp_path)["ax"].texts]
     assert "\u2212.10*\n(\u2212.15 to \u2212.05)" in texts
 
 
-def test_figure4_star_follows_the_likelihood_ratio_test(tmp_path):
+def test_figure4_star_follows_the_bootstrap_p(tmp_path):
     row = dict(group="all", n=300, events=40, auc_without=0.6, lo=-0.01, hi=0.2)
-    ideation = pd.DataFrame([dict(row, wave="week6", auc_with=0.7, gain=0.1, p=0.09, lrt_p=0.001),
-                             dict(row, wave="week18", auc_with=0.72, gain=0.12, p=0.01, lrt_p=0.2)])
+    ideation = pd.DataFrame([dict(row, wave="week6", auc_with=0.7, gain=0.1, p=0.09),
+                             dict(row, wave="week18", auc_with=0.72, gain=0.12, p=0.01)])
     texts = [a.get_text().split("\n")[0] for a in _figure(step.figure4, ideation, tmp_path)["ax"].texts]
-    assert "+.10*" in texts and "+.12" in texts
+    assert "+.10" in texts and "+.12*" in texts
 
 
 def test_points_with_one_self_report_value(tmp_path, monkeypatch):
@@ -292,7 +292,7 @@ def test_efigure1_axis_holds_every_interval(tmp_path):
 
 def test_figure4_row_names_the_model_without_the_score(tmp_path):
     ideation = pd.DataFrame([dict(group=g, wave="week6", n=300, events=40, auc_without=0.6, auc_with=0.7, gain=0.1,
-                                  lo=0.0, hi=0.2, p=0.01, lrt_p=0.01) for g in ("all", "no ideation at baseline")])
+                                  lo=0.0, hi=0.2, p=0.01) for g in ("all", "no ideation at baseline")])
     labels = [t.get_text() for t in _figure(step.figure4, ideation, tmp_path)["ax"].get_yticklabels()]
     assert "without: baseline PANSI\u2212 + demographics" in labels[0] and "without: demographics\n" in labels[1]
 

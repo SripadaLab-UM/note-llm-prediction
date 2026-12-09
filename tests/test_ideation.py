@@ -72,4 +72,4 @@ def test_row_on_made_up_data(monkeypatch):
     row = step.build(None, None).iloc[0]
     assert np.isclose(row["gain"], row["auc_with"] - row["auc_without"]) and row["gain"] > 0
     assert row["n"] == 200 and row["events"] == y.sum() and row["redraws"] == 0
-    assert row["lrt_df"] == 1 and row["lrt_p"] < 0.001 and row["c_without"] > 0 and row["c_with"] > 0
+    assert row["c_without"] > 0 and row["c_with"] > 0 and 0 < row["p"] <= 1

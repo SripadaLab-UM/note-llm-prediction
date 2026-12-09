@@ -7,20 +7,11 @@ import importlib
 import numpy as np
 import pandas as pd
 import pytest
-from scipy.special import expit
 
 import stats
 
 ambient = importlib.import_module("09_ambient")
 supplement = importlib.import_module("11_supplement")
-
-
-def lrt_data():
-    rng = np.random.default_rng(10)
-    c = rng.normal(size=(300, 2))
-    x = rng.normal(size=300)
-    y = (rng.random(300) < expit(-0.5 + 0.8 * c[:, 0] - 0.4 * c[:, 1] + 0.5 * x)).astype(int)
-    return pd.DataFrame(dict(y=y, c1=c[:, 0], c2=c[:, 1], x=x))
 
 
 def tobit_data():
@@ -37,14 +28,6 @@ def ordinal_data():
     x = np.digitize(level + 0.5 * z[:, 0] + rng.normal(0, 0.7, 300), [-1.2, -0.4, 0.2, 0.8, 1.5]).astype(float)
     y = np.digitize(level + 0.5 * z[:, 1] + rng.normal(0, 0.9, 300), [0.3, 0.7, 1.0, 1.4, 1.9]).astype(float)
     return pd.DataFrame(dict(x=x, y=y, z1=z[:, 0], z2=z[:, 1]))
-
-
-def test_lrt_matches_r():
-    """anova(glm(y ~ c1 + c2, binomial), glm(y ~ c1 + c2 + x, binomial), test = "LRT")"""
-    d = lrt_data()
-    result = stats.lrt(d[["c1", "c2"]].to_numpy(), d[["c1", "c2", "x"]].to_numpy(), d["y"].to_numpy())
-    assert result["statistic"] == pytest.approx(11.95579742579, rel=1e-9)
-    assert result["df"] == 1 and result["p"] == pytest.approx(0.000544776071303573, rel=1e-8)
 
 
 @pytest.mark.parametrize("r1, r2, n1, n2, p, lo, hi", [

@@ -7,7 +7,6 @@ import numpy as np
 import pandas as pd
 import pingouin
 import statsmodels.api as sm
-from scipy import stats
 from scipy.special import expit
 from sklearn import config_context
 from sklearn.linear_model import LogisticRegressionCV
@@ -193,11 +192,3 @@ def auc_gain(X0, X1, y):
     return dict(auc_without=without, auc_with=with_llm, gain=with_llm - without, lo=float(lo), hi=float(hi),
                 p=float(p), n=len(y), events=int(y.sum()), redraws=sum(r for _, r in results))
 
-
-def lrt(X0, X1, y):
-    """Likelihood-ratio test of the columns X1 adds to X0 in unpenalized logistic regression: statistic, df, p.
-    Tests the added coefficients rather than the AUC change (Pepe et al. 2013, Stat Med 32:1467)."""
-    f0, f1 = (sm.Logit(y, np.column_stack([np.ones(len(y)), independent(X, len(y))])).fit(disp=0) for X in (X0, X1))
-    statistic = 2 * (f1.llf - f0.llf)
-    df = int(f1.df_model - f0.df_model)
-    return dict(statistic=float(statistic), df=df, p=float(stats.chi2.sf(statistic, df)))

@@ -68,25 +68,6 @@ def test_delta_r2_matches_least_squares(data):
     assert result["r2_with"] == pytest.approx(LinearRegression().fit(both, y).score(both, y))
 
 
-def test_lrt_matches_log_likelihoods(data):
-    y, x, covariates = data
-    event = (y > np.median(y)).astype(int)
-    absent = np.zeros((len(y), 1))                       # a category no one in these rows has
-    X0 = np.column_stack([covariates, absent, covariates[:, :1]])     # and a column repeated
-    X1 = np.column_stack([X0, x])
-    result = stats.lrt(X0, X1, event)
-
-    def log_likelihood(X):
-        model = LogisticRegression(C=np.inf, max_iter=10000, tol=1e-10).fit(X, event)
-        p = model.predict_proba(X)[:, 1]
-        return np.sum(event * np.log(p) + (1 - event) * np.log(1 - p))
-
-    expected = 2 * (log_likelihood(np.column_stack([covariates, x])) - log_likelihood(covariates))
-    assert result["df"] == 1
-    assert result["statistic"] == pytest.approx(expected, rel=1e-4)
-    assert result["p"] == pytest.approx(sp.chi2.sf(expected, 1), rel=1e-3)
-
-
 @pytest.fixture
 def quick(monkeypatch):
     """Fewer splits, folds and resamples so the AUC tests run in seconds."""
