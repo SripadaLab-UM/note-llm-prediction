@@ -8,9 +8,7 @@ without the LLM score; 95% CI and p of the gain by bootstrapping participants. E
 
 Writes to the output folder, a row as each cell finishes:
     ideation.csv  group, wave, n, events, auc_without, auc_with, gain, lo, hi, p, redraws (bootstrap resamples drawn
-                  again), c_without, c_with (the C chosen on all rows). p is two-sided, (2 x resamples on the far side
-                  of zero + 1) / (resamples + 1); its smallest value, 2 / 501 with 500 resamples, means no resample
-                  crossed zero: report it as p < .004
+                  again), c_without, c_with (the C chosen on all rows); p = 2 / 501 means no resample crossed zero
 """
 import argparse
 from pathlib import Path
