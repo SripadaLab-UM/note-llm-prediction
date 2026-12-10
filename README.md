@@ -86,7 +86,7 @@ Figures and tables from the study data. The values each one shows are in `result
 ---
 ### Supplement
 
-Suicidal ideation scores at the floor, the global rating, subgroups, care setting, visit type and each rater model: `results/supplement_*.png`.
+Suicidal ideation scores at the floor, the global rating, subgroups, care setting, visit type and each rater model: [results/README.md](results/README.md).
 
 ## Reproduce
 
