@@ -166,7 +166,7 @@ python 03_deidentify.py synthetic/data outputs outputs --run-filter privacy-filt
 | [08_suicidal_ideation.py](08_suicidal_ideation.py) | language-model score and later suicidal ideation (AUC gain) |
 | [09_ambient.py](09_ambient.py) | results by note type (ambient AI documentation or not) |
 | [10_figures.py](10_figures.py) | figures, the values each plots, and summary tables |
-| [11_supplement.py](11_supplement.py) | supplementary analyses: scores at the floor, global rating, subgroups, care setting, visit type |
+| [11_supplement.py](11_supplement.py) | supplementary analyses: scores at the floor, global rating, subgroups, care setting, visit type, rater models |
 | [12_supplement_figures.py](12_supplement_figures.py) | supplementary figures and tables |
 | [style.py](style.py) | figure and table style: type, colors, sizes, number formats |
 | [results/](results) | figures and tables from the study data |

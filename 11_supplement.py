@@ -20,6 +20,9 @@ Writes to the output folder:
     visit_type.csv       as subgroups.csv for the index visit's format (video or in person) and service, with the
                          interaction p also given care setting and care setting x score
     visit_casemix.csv    case mix by visit format and service, with each care setting's share
+    rater_models.csv     per questionnaire: the r with the baseline survey of each rater model's item sum alone, of
+                         the mean of the other models, and of the mean of all (the item sum), on the same people
+    model_agreement.csv  per questionnaire and pair of rater models: r between their item sums, same people
 """
 import argparse
 import importlib
@@ -37,7 +40,7 @@ import config
 import schema
 import stats
 from inputs import read_inputs
-from scores import demographic_codes, llm_scores
+from scores import demographic_codes, item_sums, llm_scores
 
 step06 = importlib.import_module("06_concurrent_validity")
 step07 = importlib.import_module("07_prediction")
@@ -199,6 +202,55 @@ def agreement(study: Study, people: pd.DataFrame) -> dict:
                                                               adjusted[config.DEMOGRAPHICS]).items()})
         out[questionnaire] = result
     return out
+
+
+# ---------- rater models ----------
+
+def model_scores(study: Study, questionnaire: str) -> pd.DataFrame:
+    """Each config.RATER_MODELS item sum (columns) for the analysis sample's index notes at the primary version,
+    only for people every model scored: the people the item sum covers."""
+    items = study.tables["llm_items"]
+    items = items[(items["version"] == config.PRIMARY_VERSION) & (items["questionnaire"] == questionnaire)
+                  & items["model"].isin(config.RATER_MODELS)]
+    sums = item_sums(items).merge(study.people[["visit"]].reset_index(), on=["person", "visit"])
+    wide = sums.pivot_table(index="person", columns="model", values="score", aggfunc="first")
+    return wide.reindex(columns=config.RATER_MODELS).dropna()
+
+
+def rater_models(study: Study) -> pd.DataFrame:
+    """Agreement (Pearson r with the baseline survey, step 06's plain r) of each model alone, of the mean of the
+    other models, and of the mean of all; one set of people per questionnaire."""
+    rows = []
+    for questionnaire in schema.QUESTIONNAIRES:
+        own = baseline(study.people, questionnaire)
+        wide = model_scores(study, questionnaire)
+        wide = wide[own.reindex(wide.index).notna()]
+        y = own.reindex(wide.index)
+        scores = {("all", "mean of all"): wide.mean(axis=1)}
+        for model in config.RATER_MODELS:
+            scores[("alone", model)] = wide[model]
+            scores[("without", model)] = wide.drop(columns=model).mean(axis=1)
+        for (score, model), x in scores.items():
+            result = partial(y, x, np.empty((len(y), 0))) if len(y) else dict(n=0, r=np.nan, lo=np.nan, hi=np.nan,
+                                                                               p=np.nan)
+            rows.append(dict(questionnaire=questionnaire, score=score, model=model, **result))
+    return pd.DataFrame(rows)
+
+
+def model_agreement(study: Study) -> pd.DataFrame:
+    """Pearson r between each pair of rater models' item sums, on the people rater_models uses."""
+    rows = []
+    for questionnaire in schema.QUESTIONNAIRES:
+        own = baseline(study.people, questionnaire)
+        wide = model_scores(study, questionnaire)
+        wide = wide[own.reindex(wide.index).notna()]
+        for i, first_model in enumerate(config.RATER_MODELS):
+            for second_model in config.RATER_MODELS[i + 1:]:
+                pair = wide[[first_model, second_model]]
+                r = pair.corr().iloc[0, 1] if len(pair) > 2 else np.nan
+                rows.append(dict(questionnaire=questionnaire, model_a=first_model, model_b=second_model,
+                                 n=len(pair), r=r))
+    return pd.DataFrame(rows)
 
 
 # ---------- PANSI negative floor ----------
@@ -477,7 +529,8 @@ def main() -> None:
     results = {"pansi_floor": lambda: pansi_floor(study), "global_rating": lambda: global_rating(study),
                "global_rating_bins": lambda: step06.bins(sample, tables, "global"),
                "subgroups": lambda: subgroups(study), "setting_casemix": lambda: setting_casemix(study),
-               "visit_type": lambda: visit_type(study), "visit_casemix": lambda: visit_casemix(study)}
+               "visit_type": lambda: visit_type(study), "visit_casemix": lambda: visit_casemix(study),
+               "rater_models": lambda: rater_models(study), "model_agreement": lambda: model_agreement(study)}
     for name, make in results.items():
         make().to_csv(a.outputs / f"{name}.csv", index=False)
         print(name, flush=True)
