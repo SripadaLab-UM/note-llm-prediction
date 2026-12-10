@@ -18,6 +18,8 @@ with its cells in <name>_data.csv. Items whose step 11 output is missing are ski
     supplement_visit_format          agreement and prediction by visit format
     supplement_visit_service         agreement and prediction by service
     supplement_visit_casemix         case mix by visit format and service
+    supplement_models                agreement of each rater model alone, the other models' mean and the item sum
+    supplement_model_agreement       r between each pair of rater models' item sums
 """
 import argparse
 import importlib
@@ -82,6 +84,82 @@ def agreement_as_partial(table: pd.DataFrame) -> pd.DataFrame:
         if f"{key}_adjusted" in table:
             table.loc[rows, key] = table.loc[rows, f"{key}_adjusted"]
     return table
+
+
+# ---------- rater models ----------
+
+def models(table: pd.DataFrame, results: Path) -> None:
+    """Per questionnaire, a row per rater model (alone, with the mean of the other models below it) and the item sum
+    (mean of all models) at the bottom, as r with the baseline survey and 95% CI."""
+    qs = [q for q in QUESTIONNAIRES if q in set(table["questionnaire"])]
+    names = list(dict.fromkeys(table.loc[table["score"] == "alone", "model"]))
+    rows = [*names, "Mean of all"]
+    fig, axes = plt.subplots(1, len(qs), figsize=style.size("full", 0.62), sharey=True, squeeze=False)
+    axes = axes[0]
+    low, high = x_range(table[["lo", "hi"]].stack(), 0, 0.6)
+    for ax, q in zip(axes, qs):
+        data = table[table["questionnaire"] == q]
+        get = lambda score, model: data[(data["score"] == score) & (data["model"] == model)].iloc[0]
+        for k, model in enumerate(names):
+            y = len(rows) - 1 - k
+            alone, other = get("alone", model), get("without", model)
+            ax.plot([alone["lo"], alone["hi"]], [y + 0.12] * 2, color=style.LLM, lw=1.2)
+            ax.plot(alone["r"], y + 0.12, "o", color=style.LLM, zorder=4)
+            ax.plot(other["r"], y - 0.2, "o", mfc="white", mec=style.SURVEY, mew=1.2, ms=5, zorder=4)
+        everyone = get("all", "mean of all")
+        ax.plot([everyone["lo"], everyone["hi"]], [0, 0], color=style.INK, lw=1.6)
+        ax.plot(everyone["r"], 0, "D", color=style.INK, zorder=4)
+        ax.axvline(everyone["r"], color=style.GRID, lw=1, zorder=0)
+        ax.axhline(0.5, color=figures.SEPARATOR, lw=0.8)
+        ax.set_xlim(low, high)
+        style.r_ticks(ax, low, high, 0.1 if high - low <= 0.5 else 0.2)
+        ax.set_xlim(low, high)
+        ax.set_ylim(-0.6, len(rows) - 0.4)
+        ax.set_yticks(range(len(rows)), list(reversed(rows)))
+        ax.tick_params(axis="y", length=0)
+        ax.spines["left"].set_visible(False)
+        ax.set_title(f"{figures.wrap(QUESTIONNAIRES[q])}\nn={int(everyone['n']):,}", pad=8)
+    fig.supxlabel("Correlation with the baseline survey", fontsize=style.SIZE["label"])
+    fig.legend(handles=[Line2D([], [], color=style.LLM, marker="o", label="Model alone (95% CI)"),
+                        Line2D([], [], marker="o", mfc="white", mec=style.SURVEY, mew=1.2, lw=0,
+                               label="Mean of the other models"),
+                        Line2D([], [], color=style.INK, marker="D", label="Mean of all (item sum)")],
+               loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=3)
+    fig.tight_layout(w_pad=1.5)
+    figures.save(fig, table, results, "supplement_models")
+
+
+def model_agreement(table: pd.DataFrame, results: Path) -> None:
+    """Per questionnaire, the lower triangle of r between the rater models' item sums."""
+    qs = [q for q in QUESTIONNAIRES if q in set(table["questionnaire"])]
+    names = list(dict.fromkeys([*table["model_a"], *table["model_b"]]))
+    short = [n.removeprefix("gpt-") for n in names]
+    fig, axes = plt.subplots(1, len(qs), figsize=style.size("full", 0.42), squeeze=False)
+    axes = axes[0]
+    k = len(names)
+    for ax, q in zip(axes, qs):
+        grid = np.full((k, k), np.nan)
+        for _, row in table[table["questionnaire"] == q].iterrows():
+            i, j = names.index(row["model_b"]), names.index(row["model_a"])
+            grid[max(i, j), min(i, j)] = row["r"]
+        ax.imshow(grid, cmap="Blues", vmin=0.4, vmax=1)
+        for i in range(k):
+            for j in range(i):
+                if np.isfinite(grid[i, j]):
+                    ax.text(j, i, style.r(grid[i, j]), ha="center", va="center", fontsize=style.SIZE["note"] - 2,
+                            color="white" if grid[i, j] > 0.8 else style.INK)
+        ax.set_xticks(range(k - 1), short[:-1], rotation=60, ha="right", fontsize=style.SIZE["note"] - 2)
+        ax.set_yticks(range(1, k), short[1:], fontsize=style.SIZE["note"] - 2)
+        ax.set_xlim(-0.5, k - 1.5)
+        ax.set_ylim(k - 0.5, 0.5)
+        ax.tick_params(length=0)
+        for spine in ax.spines.values():
+            spine.set_visible(False)
+        n = table.loc[table["questionnaire"] == q, "n"]
+        ax.set_title(f"{figures.wrap(QUESTIONNAIRES[q])}\nn={int(n.max()):,}" if len(n) else QUESTIONNAIRES[q],
+                     fontsize=style.SIZE["note"])
+    fig.tight_layout(w_pad=1.0)
+    figures.save(fig, table, results, "supplement_model_agreement")
 
 
 # ---------- PANSI negative floor ----------
@@ -410,7 +488,7 @@ def main() -> None:
     style.apply()
     found = {name: figures.read(a.outputs, f"{name}.csv") for name in
              ("concurrent", "pansi_floor", "global_rating", "global_rating_bins", "subgroups", "setting_casemix",
-              "visit_type", "visit_casemix")}
+              "visit_type", "visit_casemix", "rater_models", "model_agreement")}
     if found["pansi_floor"] is not None:
         floor(found["pansi_floor"], a.results)
     if found["global_rating"] is not None and found["global_rating_bins"] is not None:
@@ -427,6 +505,10 @@ def main() -> None:
                "supplement_visit_service")
     if found["visit_casemix"] is not None:
         visit_casemix(found["visit_casemix"], a.results)
+    if found["rater_models"] is not None and found["rater_models"]["r"].notna().any():
+        models(found["rater_models"], a.results)
+    if found["model_agreement"] is not None and found["model_agreement"]["r"].notna().any():
+        model_agreement(found["model_agreement"], a.results)
     print("\n".join(sorted(path.name for path in a.results.iterdir() if path.name.startswith("supplement"))))
 
 

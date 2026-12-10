@@ -126,7 +126,7 @@ def test_steps_11_and_12_run(study, tmp_path, monkeypatch):
     monkeypatch.setattr("sys.argv", ["11_supplement.py", str(folder), str(out), str(tmp_path / "out")])
     step.main()
     for name in ("pansi_floor", "global_rating", "global_rating_bins", "subgroups", "setting_casemix", "visit_type",
-                 "visit_casemix"):
+                 "visit_casemix", "rater_models", "model_agreement"):
         assert len(pd.read_csv(tmp_path / "out" / f"{name}.csv")) > 0
     floor = pd.read_csv(tmp_path / "out" / "pansi_floor.csv")
     pansi = floor[floor["questionnaire"] == "pansi_neg"]
@@ -144,12 +144,40 @@ def test_steps_11_and_12_run(study, tmp_path, monkeypatch):
     figures.main()
     for name in ("floor", "floor_tobit", "floor_split", "global", "global_table", "subgroups",
                  "subgroups_interaction", "subgroups_agreement", "setting", "setting_casemix", "visit_format",
-                 "visit_service", "visit_casemix"):
+                 "visit_service", "visit_casemix", "models", "model_agreement"):
         assert (tmp_path / "results" / f"supplement_{name}.png").stat().st_size > 0
         assert (tmp_path / "results" / f"supplement_{name}_data.csv").exists()
     assert len(pd.read_csv(tmp_path / "results" / "supplement_global_table_data.csv").columns) == 5   # n per score
     services = pd.read_csv(tmp_path / "results" / "supplement_visit_casemix_data.csv")
     assert {"Video", "In person", "Perinatal", "General"} <= {c.replace("\n", " ") for c in services.columns}
+
+
+def test_rater_models_by_hand(study):
+    """Each model alone, the other models' mean and the mean of all, against the baseline survey, on the people every
+    model scored; the mean of all is the item sum step 06 uses."""
+    _, _, sample, tables = study
+    prepared = step.prepare(sample, tables)
+    rows = step.rater_models(prepared).set_index(["questionnaire", "score", "model"])
+    items = tables["llm_items"]
+    items = items[(items["version"] == config.PRIMARY_VERSION) & (items["questionnaire"] == "phq9")]
+    grouped = items.groupby(["person", "visit", "model"])["value"]
+    sums = grouped.sum().where(grouped.count() == len(schema.ITEMS["phq9"]))   # a score only with every item
+    wide = sums.unstack("model").reset_index("visit")[config.RATER_MODELS]
+    wide = wide.loc[wide.index.intersection(prepared.people.index)].dropna()
+    own = prepared.people.loc[wide.index, f"{config.OWN_BASELINE['phq9']}_baseline"]
+    wide, own = wide[own.notna()], own[own.notna()]
+    first_model = config.RATER_MODELS[0]
+    assert rows.loc[("phq9", "alone", first_model), "r"] == pytest.approx(np.corrcoef(wide[first_model], own)[0, 1])
+    others = wide.drop(columns=first_model).mean(axis=1)
+    assert rows.loc[("phq9", "without", first_model), "r"] == pytest.approx(np.corrcoef(others, own)[0, 1])
+    everyone = rows.loc[("phq9", "all", "mean of all")]
+    item_sum = step.score_of(prepared, "phq9").reindex(wide.index)
+    assert everyone["r"] == pytest.approx(np.corrcoef(item_sum, own)[0, 1]) and everyone["n"] == len(wide)
+    pairs = step.model_agreement(prepared)
+    pair = pairs[(pairs["questionnaire"] == "phq9") & (pairs["model_a"] == first_model)
+                 & (pairs["model_b"] == config.RATER_MODELS[1])].iloc[0]
+    assert pair["r"] == pytest.approx(np.corrcoef(wide[first_model], wide[config.RATER_MODELS[1]])[0, 1])
+    assert len(pairs) == len(schema.QUESTIONNAIRES) * len(config.RATER_MODELS) * (len(config.RATER_MODELS) - 1) / 2
 
 
 def test_ordinal_bins_keep_equal_scores_together():
