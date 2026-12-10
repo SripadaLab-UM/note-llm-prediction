@@ -1,0 +1,49 @@
+moderator,level,result,questionnaire,wave,n,r,lo,hi,p,n_adjusted,r_adjusted,lo_adjusted,hi_adjusted,p_adjusted,groups
+visit format,Video,agreement,phq9,baseline,532,0.5334316767585945,0.468694,0.59247,2.7800664130665695e-39,532.0,0.5334316767585945,0.468694,0.59247,2.7800664130665695e-39,
+visit format,Video,agreement,gad7,baseline,532,0.4634776406081116,0.392876,0.528647,7.682299130264091e-29,532.0,0.4634776406081116,0.392876,0.528647,7.682299130264091e-29,
+visit format,Video,agreement,pcl5,baseline,328,0.4581726169537674,0.365741,0.541655,1.3446890869476425e-17,328.0,0.4581726169537674,0.365741,0.541655,1.3446890869476425e-17,
+visit format,Video,agreement,pansi_neg,baseline,532,0.5789525873095948,0.518548,0.633607,1.643895821777195e-47,532.0,0.5789525873095948,0.518548,0.633607,1.643895821777195e-47,
+visit format,In person,agreement,phq9,baseline,237,0.5814865479004953,0.486878,0.662609,2.176561350719024e-21,237.0,0.5814865479004953,0.486878,0.662609,2.176561350719024e-21,
+visit format,In person,agreement,gad7,baseline,237,0.5045848348074293,0.399196,0.596814,1.1193778367081129e-15,237.0,0.5045848348074293,0.399196,0.596814,1.1193778367081129e-15,
+visit format,In person,agreement,pcl5,baseline,109,0.3835930696479346,0.195133,0.544735,0.000147361086133,109.0,0.3835930696479346,0.195133,0.544735,0.000147361086133,
+visit format,In person,agreement,pansi_neg,baseline,237,0.6696402991815531,0.589791,0.736523,4.067138192476366e-30,237.0,0.6696402991815531,0.589791,0.736523,4.067138192476366e-30,
+visit format,interaction,agreement,phq9,baseline,769,,,,0.910176274760604,769.0,,,,0.910176274760604,2.0
+visit format,interaction,agreement,gad7,baseline,769,,,,0.3799688637219836,769.0,,,,0.3799688637219836,2.0
+visit format,interaction,agreement,pcl5,baseline,437,,,,0.2961438889024104,437.0,,,,0.2961438889024104,2.0
+visit format,interaction,agreement,pansi_neg,baseline,769,,,,0.3504217364263632,769.0,,,,0.3504217364263632,2.0
+visit format,In person,prediction,phq9,week6,169,0.125237328777672,-0.038559,0.28248,0.1333761032542575,,,,,,
+visit format,Video,prediction,phq9,week6,412,0.1133020926364017,0.013771,0.21061,0.0258214748530026,,,,,,
+visit format,interaction,prediction,phq9,week6,581,,,,0.4970404317048553,,,,,,2.0
+visit format,Video,prediction,phq9,week18,341,0.0586217344626562,-0.052048,0.167869,0.29887604168589,,,,,,
+visit format,In person,prediction,phq9,week18,132,0.0113055187710102,-0.178049,0.199852,0.9075519232835332,,,,,,
+visit format,interaction,prediction,phq9,week18,473,,,,0.47413276830683,,,,,,2.0
+visit format,In person,prediction,gad7,week6,169,0.0949794679537657,-0.0691,0.254055,0.2557990401126482,,,,,,
+visit format,Video,prediction,gad7,week6,412,0.1065327405669267,0.006919,0.204053,0.0361770864275648,,,,,,
+visit format,interaction,prediction,gad7,week6,581,,,,0.5452805118699189,,,,,,2.0
+visit format,Video,prediction,gad7,week18,341,0.0437575535736929,-0.066898,0.15335,0.438256892197258,,,,,,
+visit format,In person,prediction,gad7,week18,132,-0.0014188213365234,-0.190342,0.187605,0.9883726355005926,,,,,,
+visit format,interaction,prediction,gad7,week18,473,,,,0.8254476548770335,,,,,,2.0
+visit format,Video,prediction,pcl5,week6,220,0.1888559363011121,0.049293,0.321186,0.0083585032241833,,,,,,
+visit format,In person,prediction,pcl5,week6,75,0.0411523439489373,-0.239944,0.315882,0.7766010419445224,,,,,,
+visit format,interaction,prediction,pcl5,week6,295,,,,0.0960458301169313,,,,,,2.0
+visit format,Video,prediction,pcl5,week18,184,0.1219039664806486,-0.034901,0.272851,0.1270500851773903,,,,,,
+visit format,In person,prediction,pcl5,week18,51,-0.1043224117406625,-0.472578,0.294948,0.6120369228556647,,,,,,
+visit format,interaction,prediction,pcl5,week18,235,,,,0.0411243506881601,,,,,,2.0
+visit format,In person,prediction,pansi_neg,week6,169,0.1626796343454933,-0.000339,0.317275,0.050581763812626,,,,,,
+visit format,Video,prediction,pansi_neg,week6,412,0.3382882062381839,0.246929,0.423687,8.145495129651772e-12,,,,,,
+visit format,interaction,prediction,pansi_neg,week6,581,,,,0.0154749432145656,,,,,,2.0
+visit format,Video,prediction,pansi_neg,week18,341,0.2479381270910431,0.141476,0.348731,8.20332654693187e-06,,,,,,
+visit format,In person,prediction,pansi_neg,week18,132,-0.0923084060448444,-0.27646,0.098382,0.3420283471585245,,,,,,
+visit format,interaction,prediction,pansi_neg,week18,473,,,,0.2173918691111564,,,,,,2.0
+visit format,"interaction, setting-adjusted",agreement,phq9,baseline,769,,,,0.4634828362341614,769.0,,,,0.4634828362341614,2.0
+visit format,"interaction, setting-adjusted",agreement,gad7,baseline,769,,,,0.4557291289773951,769.0,,,,0.4557291289773951,2.0
+visit format,"interaction, setting-adjusted",agreement,pcl5,baseline,437,,,,0.183382462146816,437.0,,,,0.183382462146816,2.0
+visit format,"interaction, setting-adjusted",agreement,pansi_neg,baseline,769,,,,0.1581417349425049,769.0,,,,0.1581417349425049,2.0
+visit format,"interaction, setting-adjusted",prediction,phq9,week6,581,,,,0.6331209864479028,,,,,,2.0
+visit format,"interaction, setting-adjusted",prediction,phq9,week18,473,,,,0.1399170088436324,,,,,,2.0
+visit format,"interaction, setting-adjusted",prediction,gad7,week6,581,,,,0.989478973372044,,,,,,2.0
+visit format,"interaction, setting-adjusted",prediction,gad7,week18,473,,,,0.8248311986509341,,,,,,2.0
+visit format,"interaction, setting-adjusted",prediction,pcl5,week6,295,,,,0.0170413040893726,,,,,,2.0
+visit format,"interaction, setting-adjusted",prediction,pcl5,week18,235,,,,0.0353591612640803,,,,,,2.0
+visit format,"interaction, setting-adjusted",prediction,pansi_neg,week6,581,,,,0.0811223860874501,,,,,,2.0
+visit format,"interaction, setting-adjusted",prediction,pansi_neg,week18,473,,,,0.8599880854074531,,,,,,2.0
