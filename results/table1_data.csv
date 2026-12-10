@@ -1,0 +1,62 @@
+,Analysis sample (n=786),"All index notes (n=1,142)"
+"Age, y, mean (SD)",35.1 (14.8),37.0 (15.7)
+"Gender, n (%)",,
+Female,546 (70),716 (63)
+Male,187 (24),265 (23)
+Genderqueer/Gender non-conforming,18 (2),27 (2)
+Multiple Genders,18 (2),21 (2)
+Trans male/Trans man,8 (1),8 (1)
+Prefer not to answer,7 (1),7 (1)
+Different identity,1 (<1),1 (<1)
+Trans female/Trans woman,1 (<1),1 (<1)
+Missing,0 (0),96 (8)
+"Race, n (%)",,
+White,513 (65),713 (62)
+Asian,108 (14),121 (11)
+Black or African American,74 (9),103 (9)
+Multiple Races,43 (6),51 (4)
+Something else,19 (2),23 (2)
+Middle Eastern or North African,18 (2),21 (2)
+Prefer not to answer,10 (1),11 (1)
+American Indian/Alaska Native,1 (<1),3 (<1)
+Missing,0 (0),96 (8)
+"Hispanic ethnicity, n (%)",,
+Hispanic,70 (9),86 (8)
+Not Hispanic,716 (91),960 (84)
+Missing,0 (0),96 (8)
+"Education, n (%)",,
+Less than high school,20 (2),23 (2)
+High school graduate or GED,147 (19),180 (16)
+"Some college, no degree",149 (19),197 (17)
+Trade or vocational training,16 (2),29 (2)
+Associate degree,66 (8),91 (8)
+Bachelor's degree,210 (27),276 (24)
+Master's degree,139 (18),196 (17)
+Doctorate degree,39 (5),54 (5)
+Missing,0 (0),96 (8)
+"Care setting, n (%)",,
+RUB Clinics (psychiatry),434 (55),666 (58)
+UHS (student health),273 (35),367 (32)
+BHCC (primary care),79 (10),109 (10)
+Intake note,,
+"Ambient AI scribe, n (%)",,
+Yes,103 (13),156 (14)
+No,682 (87),980 (86)
+Missing,1 (<1),6 (0)
+"Length, words, mean (SD)","1,621 (1,078)","1,658 (1,060)"
+"Baseline survey, mean (SD)",,
+Depression (PHQ-9),11.1 (6.0),11.1 (6.0)
+Anxiety (GAD-7),10.7 (5.8),10.6 (5.8)
+PTSD (PCL-5),31.2 (18.3); n=445,31.0 (18.3); n=601
+Suicidal ideation (PANSI−),10.7 (5.7),10.5 (5.5)
+"Any suicidal ideation, n (%)",,
+Yes,268 (34),348 (30)
+No,518 (66),697 (61)
+Missing,0 (0),97 (8)
+"Later survey completed, n (%)",,
+Week 6,,
+Yes,594 (76),766 (67)
+No,192 (24),376 (33)
+Week 18,,
+Yes,485 (62),664 (58)
+No,301 (38),478 (42)

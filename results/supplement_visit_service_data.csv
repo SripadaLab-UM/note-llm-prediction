@@ -1,0 +1,85 @@
+moderator,level,result,questionnaire,wave,n,r,lo,hi,p,n_adjusted,r_adjusted,lo_adjusted,hi_adjusted,p_adjusted,groups
+service,"General (NP, behavioral, other)",agreement,phq9,baseline,401,0.590317214439265,0.521117,0.651807,1.6023787482672584e-37,401.0,0.590317214439265,0.521117,0.651807,1.6023787482672584e-37,
+service,"General (NP, behavioral, other)",agreement,gad7,baseline,401,0.495664835759823,0.416345,0.567497,2.9038446636728983e-25,401.0,0.495664835759823,0.416345,0.567497,2.9038446636728983e-25,
+service,"General (NP, behavioral, other)",agreement,pcl5,baseline,198,0.4076565925784876,0.278729,0.522151,1.1181018771639124e-08,198.0,0.4076565925784876,0.278729,0.522151,1.1181018771639124e-08,
+service,"General (NP, behavioral, other)",agreement,pansi_neg,baseline,401,0.6032138431973001,0.535556,0.663177,1.6109092639180168e-39,401.0,0.6032138431973001,0.535556,0.663177,1.6109092639180168e-39,
+service,Condition-focused clinic,agreement,phq9,baseline,151,0.5910820459706811,0.469955,0.69036,2.8727256991540416e-14,151.0,0.5910820459706811,0.469955,0.69036,2.8727256991540416e-14,
+service,Condition-focused clinic,agreement,gad7,baseline,151,0.4930536145517143,0.354666,0.610302,9.305307355676965e-10,151.0,0.4930536145517143,0.354666,0.610302,9.305307355676965e-10,
+service,Condition-focused clinic,agreement,pcl5,baseline,110,0.4945181128750245,0.326392,0.632314,3.0390739469280084e-07,110.0,0.4945181128750245,0.326392,0.632314,3.0390739469280084e-07,
+service,Condition-focused clinic,agreement,pansi_neg,baseline,151,0.595166077905277,0.474849,0.693643,1.7231320034394183e-14,151.0,0.595166077905277,0.474849,0.693643,1.7231320034394183e-14,
+service,Perinatal,agreement,phq9,baseline,113,0.5149189358515498,0.353434,0.646603,4.9562773732737295e-08,113.0,0.5149189358515498,0.353434,0.646603,4.9562773732737295e-08,
+service,Perinatal,agreement,gad7,baseline,113,0.439772433395811,0.265402,0.586285,5.253224380147232e-06,113.0,0.439772433395811,0.265402,0.586285,5.253224380147232e-06,
+service,Perinatal,agreement,pcl5,baseline,76,0.5118933719503392,0.302493,0.674156,1.8019694333871663e-05,76.0,0.5118933719503392,0.302493,0.674156,1.8019694333871663e-05,
+service,Perinatal,agreement,pansi_neg,baseline,113,0.5334544244025887,0.375597,0.661232,1.3071400253809181e-08,113.0,0.5334544244025887,0.375597,0.661232,1.3071400253809181e-08,
+service,Social work,agreement,phq9,baseline,70,0.2097852971330658,-0.053719,0.445975,0.1172925142867268,70.0,0.2097852971330658,-0.053719,0.445975,0.1172925142867268,
+service,Social work,agreement,gad7,baseline,70,0.2851569338943989,0.026563,0.50798,0.0315512426944069,70.0,0.2851569338943989,0.026563,0.50798,0.0315512426944069,
+service,Social work,agreement,pcl5,baseline,43,0.0942267082852738,-0.275391,0.439574,0.620405750333734,43.0,0.0942267082852738,-0.275391,0.439574,0.620405750333734,
+service,Social work,agreement,pansi_neg,baseline,70,0.6411132399938525,0.456867,0.772613,7.765413100652246e-08,70.0,0.6411132399938525,0.456867,0.772613,7.765413100652246e-08,
+service,Initial consultation (UHS),agreement,phq9,baseline,35,0.3220673331617046,-0.093474,0.642049,0.1248327592442996,35.0,0.3220673331617046,-0.093474,0.642049,0.1248327592442996,
+service,Initial consultation (UHS),agreement,gad7,baseline,35,0.2924878960923531,-0.125745,0.622443,0.1654569217683581,35.0,0.2924878960923531,-0.125745,0.622443,0.1654569217683581,
+service,Initial consultation (UHS),agreement,pcl5,baseline,11,,,,,11.0,,,,,
+service,Initial consultation (UHS),agreement,pansi_neg,baseline,35,0.5121760638215587,0.137107,0.758798,0.0105060523892389,35.0,0.5121760638215587,0.137107,0.758798,0.0105060523892389,
+service,interaction,agreement,phq9,baseline,735,,,,0.0080758382810496,735.0,,,,0.0080758382810496,4.0
+service,interaction,agreement,gad7,baseline,735,,,,0.625955694274671,735.0,,,,0.625955694274671,4.0
+service,interaction,agreement,pcl5,baseline,427,,,,0.5331160796194115,427.0,,,,0.5331160796194115,4.0
+service,interaction,agreement,pansi_neg,baseline,735,,,,0.0060448764361028,735.0,,,,0.0060448764361028,4.0
+service,"General (NP, behavioral, other)",prediction,phq9,week6,290,0.0581792807437152,-0.062759,0.177434,0.3454700532978561,,,,,,
+service,Condition-focused clinic,prediction,phq9,week6,120,0.1502611294086972,-0.050704,0.339531,0.1418137234514477,,,,,,
+service,Perinatal,prediction,phq9,week6,91,0.0840475268456558,-0.157534,0.316138,0.4955985784463663,,,,,,
+service,Social work,prediction,phq9,week6,58,0.0553053166269126,-0.273617,0.372646,0.7450965664374264,,,,,,
+service,Initial consultation (UHS),prediction,phq9,week6,23,,,,,,,,,,
+service,interaction,prediction,phq9,week6,559,,,,0.3650138159390874,,,,,,4.0
+service,"General (NP, behavioral, other)",prediction,phq9,week18,242,0.1118034722531213,-0.021704,0.241393,0.1004637349873832,,,,,,
+service,Condition-focused clinic,prediction,phq9,week18,96,0.2814060125707572,0.054893,0.480373,0.015874343783681,,,,,,
+service,Perinatal,prediction,phq9,week18,70,0.069928806185525,-0.218548,0.347166,0.6367204605946303,,,,,,
+service,Social work,prediction,phq9,week18,49,-0.3332369966800568,-0.633081,0.053559,0.0894029446084538,,,,,,
+service,Initial consultation (UHS),prediction,phq9,week18,17,,,,,,,,,,
+service,interaction,prediction,phq9,week18,457,,,,0.1210877929955983,,,,,,4.0
+service,"General (NP, behavioral, other)",prediction,gad7,week6,290,0.0895116142485953,-0.031325,0.207769,0.1461755036849318,,,,,,
+service,Condition-focused clinic,prediction,gad7,week6,120,0.3128682709572821,0.120972,0.482223,0.0018074328612189,,,,,,
+service,Perinatal,prediction,gad7,week6,91,0.0435966324371002,-0.196875,0.27912,0.7240811262525221,,,,,,
+service,Social work,prediction,gad7,week6,58,0.0187520428193218,-0.307133,0.340701,0.91228343487036,,,,,,
+service,Initial consultation (UHS),prediction,gad7,week6,23,,,,,,,,,,
+service,interaction,prediction,gad7,week6,559,,,,0.4318133870229712,,,,,,4.0
+service,"General (NP, behavioral, other)",prediction,gad7,week18,242,0.0898047124957064,-0.043905,0.220354,0.1875271293118549,,,,,,
+service,Condition-focused clinic,prediction,gad7,week18,96,0.1318167051565632,-0.101323,0.351232,0.2662831751963173,,,,,,
+service,Perinatal,prediction,gad7,week18,70,0.2237633321424281,-0.06447,0.477537,0.1262961443487545,,,,,,
+service,Social work,prediction,gad7,week18,49,-0.1972525597141099,-0.537013,0.197571,0.3240404613520576,,,,,,
+service,Initial consultation (UHS),prediction,gad7,week18,17,,,,,,,,,,
+service,interaction,prediction,gad7,week18,457,,,,0.6358558003889646,,,,,,4.0
+service,"General (NP, behavioral, other)",prediction,pcl5,week6,133,0.1209895836652002,-0.070488,0.303868,0.2144608884233911,,,,,,
+service,Condition-focused clinic,prediction,pcl5,week6,78,0.3493458954904686,0.092634,0.562509,0.0089425433024595,,,,,,
+service,Perinatal,prediction,pcl5,week6,50,0.3070804306463216,-0.074536,0.610245,0.1119446936125769,,,,,,
+service,Social work,prediction,pcl5,week6,30,-0.2772021074584606,-0.772075,0.42694,0.4381062778294354,,,,,,
+service,Initial consultation (UHS),prediction,pcl5,week6,5,,,,,,,,,,
+service,interaction,prediction,pcl5,week6,291,,,,0.0377019552419386,,,,,,4.0
+service,"General (NP, behavioral, other)",prediction,pcl5,week18,106,0.3837136536358377,0.179096,0.556512,0.0004421826891989,,,,,,
+service,Condition-focused clinic,prediction,pcl5,week18,62,0.0642669629246319,-0.260774,0.376221,0.701474486290131,,,,,,
+service,Perinatal,prediction,pcl5,week18,41,-0.1605976465987867,-0.583703,0.331098,0.5243881463663699,,,,,,
+service,Social work,prediction,pcl5,week18,24,,,,,,,,,,
+service,Initial consultation (UHS),prediction,pcl5,week18,3,,,,,,,,,,
+service,interaction,prediction,pcl5,week18,209,,,,0.0007400515016905,,,,,,3.0
+service,"General (NP, behavioral, other)",prediction,pansi_neg,week6,290,0.2385778863428921,0.121574,0.349042,8.77465955833966e-05,,,,,,
+service,Condition-focused clinic,prediction,pansi_neg,week6,120,0.2823413685528201,0.087843,0.456103,0.0050796572507731,,,,,,
+service,Perinatal,prediction,pansi_neg,week6,91,0.1937075455098312,-0.046883,0.413056,0.1134737983015499,,,,,,
+service,Social work,prediction,pansi_neg,week6,58,0.1601350041435233,-0.172853,0.460272,0.3437611829529224,,,,,,
+service,Initial consultation (UHS),prediction,pansi_neg,week6,23,,,,,,,,,,
+service,interaction,prediction,pansi_neg,week6,559,,,,0.0767225510894703,,,,,,4.0
+service,"General (NP, behavioral, other)",prediction,pansi_neg,week18,242,0.088527015521466,-0.04519,0.219128,0.1939080763383701,,,,,,
+service,Condition-focused clinic,prediction,pansi_neg,week18,96,0.4478870817182049,0.242843,0.614621,7.087855227528075e-05,,,,,,
+service,Perinatal,prediction,pansi_neg,week18,70,0.1484010396094016,-0.141709,0.415035,0.3141085510439924,,,,,,
+service,Social work,prediction,pansi_neg,week18,49,0.0320764999793578,-0.352231,0.407128,0.8738043125757672,,,,,,
+service,Initial consultation (UHS),prediction,pansi_neg,week18,17,,,,,,,,,,
+service,interaction,prediction,pansi_neg,week18,457,,,,0.0121267754983893,,,,,,4.0
+service,"interaction, setting-adjusted",agreement,phq9,baseline,735,,,,0.0403622926369102,735.0,,,,0.0403622926369102,4.0
+service,"interaction, setting-adjusted",agreement,gad7,baseline,735,,,,0.160793746200214,735.0,,,,0.160793746200214,4.0
+service,"interaction, setting-adjusted",agreement,pcl5,baseline,427,,,,0.7352656283325196,427.0,,,,0.7352656283325196,4.0
+service,"interaction, setting-adjusted",agreement,pansi_neg,baseline,735,,,,8.667352434825157e-05,735.0,,,,8.667352434825157e-05,4.0
+service,"interaction, setting-adjusted",prediction,phq9,week6,559,,,,0.5749076259609969,,,,,,4.0
+service,"interaction, setting-adjusted",prediction,phq9,week18,457,,,,0.0178177534411166,,,,,,4.0
+service,"interaction, setting-adjusted",prediction,gad7,week6,559,,,,0.3485144477741615,,,,,,4.0
+service,"interaction, setting-adjusted",prediction,gad7,week18,457,,,,0.9479378555697866,,,,,,4.0
+service,"interaction, setting-adjusted",prediction,pcl5,week6,291,,,,0.8893638962216918,,,,,,4.0
+service,"interaction, setting-adjusted",prediction,pcl5,week18,209,,,,0.0005722585168114,,,,,,3.0
+service,"interaction, setting-adjusted",prediction,pansi_neg,week6,559,,,,0.4099006479326574,,,,,,4.0
+service,"interaction, setting-adjusted",prediction,pansi_neg,week18,457,,,,0.1192842990529088,,,,,,4.0

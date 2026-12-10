@@ -13,11 +13,10 @@ Language models read each participant's intake note and answered the PHQ-9, GAD-
 
 ## Key findings
 
-<!-- TODO: fill the numbers from the run of record -->
-- **Agreement.** LLM ratings agree with the baseline self-report: r = [ ] to [ ] across the four questionnaires.
-- **Prediction.** The rating predicts self-report at week 6 beyond baseline symptoms, traits and demographics (partial r = [ ] to [ ]); by week 18, [ ].
-- **Suicidal ideation.** Beyond baseline PANSI and demographics, adding the rating raises the AUC for later ideation by [ ], and by [ ] in people without ideation at baseline.
-- **Note type.** [ambient AI and traditional notes result].
+- **Agreement.** LLM ratings agree with the baseline self-report: r = .48 to .61 across the four questionnaires (786 participants).
+- **Prediction.** The rating predicts self-report at week 6 beyond baseline symptoms, traits and demographics (partial r = .11 to .27, all four questionnaires); by week 18, only the PANSI negative subscale (partial r = .16; the others .05 to .07, not significant).
+- **Suicidal ideation.** Beyond baseline PANSI and demographics, adding the rating raises the AUC for later ideation by .04 at week 6 (95% CI .02 to .07) and .05 at week 18 (.02 to .10), and by .09 (.01 to .21) and .13 (.01 to .29) in people without ideation at baseline.
+- **Note type.** Agreement and prediction are similar for ambient AI and traditional notes, except that the rating predicts later PANSI negative scores more strongly from ambient AI notes (p = .02 at weeks 6 and 18; 75 and 58 ambient notes).
 
 ## How it works
 
@@ -87,7 +86,7 @@ Figures and tables from the study data. The values each one shows are in `result
 ---
 ### Supplement
 
-Suicidal ideation scores at the floor, the global rating, subgroups, care setting and visit type: `results/supplement_*.png`.
+Suicidal ideation scores at the floor, the global rating, subgroups, care setting, visit type and each rater model: `results/supplement_*.png`.
 
 ## Reproduce
 
