@@ -115,7 +115,7 @@ def figure1b(horizon: pd.DataFrame, results: Path) -> None:
     open_band = data[(data["band"] == bands[-1]) & (data["line"] == "note")]["median_weeks"]
     ticks = [(low + high) / 2 / 7 if high is not None else (open_band.mean() if len(open_band) else (low + 28) / 7)
              for low, high in config.HORIZON_BANDS.values()]              # an open band at its plotted median
-    labels = [band.replace(" weeks", "").replace("-", "\u2013") for band in bands]
+    labels = [band.replace(" weeks", "") for band in bands]
     top = max(0.75, data["hi"].max() + 0.1) if data["hi"].notna().any() else 0.75
     bottom = min(-0.15, np.floor((data["lo"].min() - 0.05) * 20) / 20) if data["lo"].notna().any() else -0.15
     fig, axes = plt.subplots(2, 2, figsize=style.size("full", 0.78), sharex=True, sharey=True)

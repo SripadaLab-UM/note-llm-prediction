@@ -318,7 +318,7 @@ def subgroups(table: pd.DataFrame, results: Path) -> None:
         if level is None:
             labels.append(MODERATORS[moderator])
             continue
-        labels.append(str(LEVELS.get(level, level)).replace("-", DASH))
+        labels.append(str(LEVELS.get(level, level)))
         for wave, dy, _ in WAVE_MARKS:
             n = prediction[(prediction["moderator"] == moderator) & (prediction["level"] == level)
                            & (prediction["questionnaire"] == "phq9") & (prediction["wave"] == wave)]["n"]
@@ -360,7 +360,7 @@ def subgroups(table: pd.DataFrame, results: Path) -> None:
         for level in kept(prediction, moderator):
             rr = agreement[(agreement["moderator"] == moderator) & (agreement["level"] == level)]
             rr = rr.set_index("questionnaire")
-            rows_t.append([f"   {str(LEVELS.get(level, level)).replace('-', DASH)}",
+            rows_t.append([f"   {str(LEVELS.get(level, level))}",
                            *[f"{style.r(rr.loc[q, 'r'])} ({int(rr.loc[q, 'n'])})"
                              if q in rr.index and np.isfinite(rr.loc[q, "r"]) else DASH for q in QUESTIONNAIRES]])
     style.table(rows_t, ["", *[f"{SHORT[q]}\npartial r (n)" for q in QUESTIONNAIRES]],
