@@ -174,18 +174,7 @@ python 03_deidentify.py synthetic/data outputs outputs --run-filter privacy-filt
 
 </details>
 
-## Citation
-
-<!-- TODO: replace with the preprint or journal reference -->
-```bibtex
-@article{TODO,
-  title   = {Large Language Model-Scored Clinical Notes to Predict Psychiatric Symptom Change},
-  author  = {TODO},
-  journal = {TODO},
-  year    = {TODO},
-  doi     = {TODO}
-}
-```
+<!-- TODO: a Citation section with the preprint or journal reference (BibTeX) -->
 
 ## License
 
