@@ -2,7 +2,7 @@
 
 <!-- TODO: preprint link, journal link and the Zenodo DOI of the release -->
 [![Preprint](https://img.shields.io/badge/preprint-coming_soon-lightgrey)](#)
-[![Paper](https://img.shields.io/badge/paper-in_preparation-lightgrey)](#)
+[![Paper](https://img.shields.io/badge/paper-pending-lightgrey)](#)
 [![DOI](https://img.shields.io/badge/DOI-pending-lightgrey)](#)
 [![tests](https://github.com/SripadaLab-UM/note-llm-prediction/actions/workflows/tests.yml/badge.svg)](https://github.com/SripadaLab-UM/note-llm-prediction/actions/workflows/tests.yml)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
