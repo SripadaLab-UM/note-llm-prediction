@@ -430,10 +430,10 @@ def value(measure: str, v, sd) -> str:
     if pd.isna(v):
         return DASH
     if "share" in measure:
-        return f"{v * 100:.0f}"
+        return style.fixed(v * 100)
     if "median" in measure or measure == "participants":
-        return f"{v:,.0f}"
-    return f"{v:.1f} ({sd:.1f})"
+        return style.fixed(v)
+    return f"{style.fixed(v, 1)} ({style.fixed(sd, 1)})"
 
 
 def measure_name(measure: str) -> str:

@@ -74,7 +74,13 @@ def r(value, digits: int = 2) -> str:
 
 
 def fixed(value, digits: int = 0) -> str:
-    """Rounded once, half up, with thousands separators: 69.47 -> '69', 2.5 -> '3'."""
+    """Rounded once, half up, with thousands separators: 69.47 -> '69', 2.5 -> '3'; '–' when missing."""
+    try:
+        missing = not np.isfinite(float(value))
+    except (TypeError, ValueError):
+        missing = True
+    if missing:
+        return "\u2013"
     exact = Decimal(f"{value:.9f}").quantize(Decimal(1).scaleb(-digits), rounding=ROUND_HALF_UP)
     return f"{exact:,f}"
 

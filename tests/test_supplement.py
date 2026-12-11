@@ -243,3 +243,10 @@ def test_visit_casemix_headers_fit_every_service(tmp_path):
     figures.style.apply()
     figures.visit_casemix(table, tmp_path)
     assert (tmp_path / "supplement_visit_casemix.png").stat().st_size > 0
+
+
+def test_casemix_values_round_once_half_up():
+    assert figures.value("female, share", 0.025, None) == "3"
+    assert figures.value("note words, median", 1620.5, None) == "1,621"
+    assert figures.value("age, mean", 35.15, 14.85) == "35.2 (14.9)"
+    assert figures.value("age, mean", 30.0, np.nan) == "30.0 (–)"

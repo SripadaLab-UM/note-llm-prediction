@@ -331,3 +331,4 @@ def test_table_refuses_a_header_wider_than_its_column(tmp_path):
 def test_fixed_rounds_half_up_once():
     assert [step.style.fixed(v) for v in (69.47, 2.5, 0.5, 1620.5)] == ["69", "3", "1", "1,621"]
     assert [step.style.fixed(v, 1) for v in (5.75, 35.15, 14.85, 10.6)] == ["5.8", "35.2", "14.9", "10.6"]
+    assert [step.style.fixed(v) for v in (float("nan"), None, float("inf"))] == ["\u2013"] * 3
