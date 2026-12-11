@@ -35,10 +35,13 @@ def _outputs(folder):
                        hi=0.09, p=0.02) for g in ("all", "no ideation at baseline") for w in step.WAVES]).to_csv(
         folder / "ideation.csv", index=False)
     pd.DataFrame([dict(sample="analysis", characteristic="Participants", category="", n=100),
-                  dict(sample="analysis", characteristic="Age, y", category="", n=100, mean=35.2, sd=14.9),
+                  dict(sample="analysis", characteristic="Age, y", category="", n=100, mean=35.15, sd=14.85),
                   dict(sample="analysis", characteristic="Baseline PHQ-9", category="", n=100, mean=9.1, sd=5.0),
                   dict(sample="analysis", characteristic="Department type", category="BHCC", n=40, pct=40.0),
                   dict(sample="analysis", characteristic="Department type", category="RUB clinics", n=60, pct=60.0),
+                  dict(sample="analysis", characteristic="Department type", category="UHS", n=5, pct=2.5),
+                  dict(sample="analysis", characteristic="Note length, words", category="", n=100, mean=1620.5,
+                       sd=1077.5),
                   *[dict(sample="analysis", characteristic="Note written with ambient AI scribe", category=c, n=n,
                          pct=n) for c, n in (("No", 90), ("Missing", 10), ("Yes", 0))],
                   dict(sample="all index notes", characteristic="Participants", category="", n=150)]).to_csv(
@@ -71,6 +74,9 @@ def test_each_figure_and_its_data(tmp_path, monkeypatch):
     assert labels[labels.index("Ambient AI scribe, n (%)") + 1:][:3] == ["Yes", "No", "Missing"]
     assert rows.loc["Missing"].tolist()[0] == "10 (10)" and rows.loc["Yes"].tolist()[0] == "0 (0)"
     assert rows.loc["Depression (PHQ-9)"].tolist() == ["9.1 (5.0)", "\u2013"]
+    assert rows.loc["UHS (student health)"].tolist()[0] == "5 (3)"                # rounded half up, once
+    assert rows.loc["Age, y, mean (SD)"].tolist()[0] == "35.2 (14.9)"
+    assert rows.loc["Length, words, mean (SD)"].tolist()[0] == "1,621 (1,078)"
     table2 = pd.read_csv(results / "table2_data.csv")
     assert table2.iloc[0].tolist()[:1] + table2.iloc[0].tolist()[2:] == [
         "Depression (PHQ-9)", ".30 (.10 to .50)", 90, ".20 (.05 to .35)"]
@@ -320,3 +326,8 @@ def test_table_refuses_a_header_wider_than_its_column(tmp_path):
                          tmp_path / "t", widths=[0.8, 0.1, 0.1])
     step.style.table([["a", "1", "2"]], ["", "Condition-\nfocused", "Initial"], tmp_path / "t",
                      widths=[0.5, 0.25, 0.25])
+
+
+def test_fixed_rounds_half_up_once():
+    assert [step.style.fixed(v) for v in (69.47, 2.5, 0.5, 1620.5)] == ["69", "3", "1", "1,621"]
+    assert [step.style.fixed(v, 1) for v in (5.75, 35.15, 14.85, 10.6)] == ["5.8", "35.2", "14.9", "10.6"]

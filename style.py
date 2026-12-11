@@ -2,6 +2,7 @@
 """Figure and table style: type, colors, sizes, number formats and the three-rule table."""
 import csv
 import logging
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 import matplotlib
@@ -70,6 +71,12 @@ def r(value, digits: int = 2) -> str:
     if abs(value) < 1:
         text = text.replace("0.", ".", 1)
     return text.replace("-", MINUS)
+
+
+def fixed(value, digits: int = 0) -> str:
+    """Rounded once, half up, with thousands separators: 69.47 -> '69', 2.5 -> '3'."""
+    exact = Decimal(f"{value:.9f}").quantize(Decimal(1).scaleb(-digits), rounding=ROUND_HALF_UP)
+    return f"{exact:,f}"
 
 
 def p(value) -> str:

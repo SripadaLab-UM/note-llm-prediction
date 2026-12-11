@@ -359,7 +359,7 @@ def table1(table: pd.DataFrame, results: Path) -> None:
             elif pd.isna(row["pct"]):
                 cells.append(f"{int(row['n']):,} (\u2013)")
             else:
-                cells.append(f"{int(row['n']):,} ({'<1' if row['pct'] < 0.5 else f'{row['pct']:.0f}'})")
+                cells.append(f"{int(row['n']):,} ({'<1' if row['pct'] < 0.5 else style.fixed(row['pct'])})")
         rows.append([f"{indent}{label}", *cells])
 
     def mean(characteristic, label, with_n=False):
@@ -369,8 +369,8 @@ def table1(table: pd.DataFrame, results: Path) -> None:
             if row is None or pd.isna(row["mean"]):
                 cells.append("\u2013")
                 continue
-            text = (f"{row['mean']:,.0f} ({row['sd']:,.0f})" if row["mean"] > 100
-                    else f"{row['mean']:.1f} ({row['sd']:.1f})")
+            digits = 0 if row["mean"] > 100 else 1
+            text = f"{style.fixed(row['mean'], digits)} ({style.fixed(row['sd'], digits)})"
             cells.append(text + (f"; n={int(row['n']):,}" if with_n else ""))
         rows.append([label, *cells])
 
@@ -493,7 +493,7 @@ def tables(table1: pd.DataFrame | None, concurrent: pd.DataFrame | None) -> str:
         for name in ["Age, y", *[f"Baseline {n}" for n in BASELINES], "Note length, words"]:
             if (name, "") in rows.index:
                 row = rows.loc[(name, "")]
-                lines.append(f"| {name}, mean (SD) | {row['mean']:.1f} ({row['sd']:.1f}) |")
+                lines.append(f"| {name}, mean (SD) | {style.fixed(row['mean'], 1)} ({style.fixed(row['sd'], 1)}) |")
         lines.append("")
     if concurrent is not None:
         rows = concurrent[(concurrent["version"] == config.PRIMARY_VERSION) & (concurrent["score"] == "item sum")]

@@ -25,8 +25,8 @@ YES_NO = ["Yes", "No"]
 
 
 def _pct(n: int, total: int) -> float:
-    """Percent of the sample, 1 decimal; blank for an empty sample."""
-    return round(100 * n / total, 1) if total else float("nan")
+    """Percent of the sample, unrounded; blank for an empty sample."""
+    return 100 * n / total if total else float("nan")
 
 
 def column(people: pd.DataFrame, name: str) -> pd.Series:
@@ -38,8 +38,8 @@ def continuous(name: str, values: pd.Series, total: int) -> dict:
     """n, % of the sample with a value, mean, SD, median and quartiles."""
     values = values.dropna().astype(float)
     return dict(characteristic=name, category="", n=len(values), pct=_pct(len(values), total),
-                mean=round(values.mean(), 2), sd=round(values.std(), 2), median=round(values.median(), 2),
-                q1=round(values.quantile(0.25), 2), q3=round(values.quantile(0.75), 2))
+                mean=values.mean(), sd=values.std(), median=values.median(),
+                q1=values.quantile(0.25), q3=values.quantile(0.75))
 
 
 def categorical(name: str, values: pd.Series, total: int, order: list[str] | None = None) -> list[dict]:
@@ -88,8 +88,8 @@ def timing(people: pd.DataFrame) -> pd.DataFrame:
     rows = []
     for interval, days in intervals.items():
         days = days.dropna()
-        rows.append(dict(interval=interval, n=len(days), median=round(days.median(), 1),
-                         q1=round(days.quantile(0.25), 1), q3=round(days.quantile(0.75), 1)))
+        rows.append(dict(interval=interval, n=len(days), median=days.median(),
+                         q1=days.quantile(0.25), q3=days.quantile(0.75)))
     before = people["day_baseline"] < people["note_day"]
     in_order = before & (people["day_week6"] < people["day_week18"])      # later waves are on or after the note
     rows.append(dict(interval="baseline before the note", n=int(before.sum())))
