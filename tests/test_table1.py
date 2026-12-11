@@ -14,7 +14,15 @@ first = importlib.import_module("01_build_sample")
 def test_categories_with_exact_counts_and_missing_last():
     values = pd.Series(["B"] * 3 + ["A"] * 20 + ["C"] * 3 + [None] * 2)
     rows = [(r["category"], r["n"], r["pct"]) for r in step.categorical("x", values, 28)]
-    assert rows == [("A", 20, 71.4), ("B", 3, 10.7), ("C", 3, 10.7), ("Missing", 2, 7.1)]
+    assert rows == [("A", 20, pytest.approx(100 * 20 / 28)), ("B", 3, pytest.approx(100 * 3 / 28)),
+                    ("C", 3, pytest.approx(100 * 3 / 28)), ("Missing", 2, pytest.approx(100 * 2 / 28))]
+
+
+def test_percent_and_mean_stay_unrounded():
+    row = step.categorical("x", pd.Series(["A"] * 546 + ["B"] * 240), 786)[0]
+    assert row["pct"] == pytest.approx(69.4656, abs=1e-4)                     # step 10 rounds once: 69, not 70
+    assert step.continuous("x", pd.Series([1.0, 1.0, 1.0, 2.0]), 4)["sd"] == pytest.approx(0.5)
+    assert step.continuous("x", pd.Series([0.0, 0.0, 1.0]), 3)["mean"] == pytest.approx(1 / 3)
 
 
 def test_yes_no_rows_keep_their_order():
