@@ -5,8 +5,8 @@ on:
     branches: [main]
 permissions:
   contents: read
-concurrency:
-  group: tests-${{ github.ref }}
+concurrency:   # a newer push cancels a pull request's older run; every push to main runs to the end
+  group: tests-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
 jobs:
   tests:
