@@ -1,4 +1,4 @@
-# Large Language Model-Scored Clinical Notes to Predict Psychiatric Symptom Change
+# Using Large Language Model-Scored Clinical Notes to Predict Psychiatric Symptom Change
 
 <!-- TODO: preprint link, journal link and the Zenodo DOI of the release -->
 [![Preprint](https://img.shields.io/badge/preprint-coming_soon-lightgrey)](#)
