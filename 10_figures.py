@@ -342,6 +342,8 @@ EDUCATION_SHORT = {"Less than a high school diploma": "Less than high school",
 SETTINGS = {"RUB Clinics": "RUB Clinics (psychiatry)", "UHS": "UHS (student health)",
             "BHCC": "BHCC (primary care)"}   # care settings, in this order
 BASELINES = {"PHQ-9": "phq9", "GAD-7": "gad7", "PCL-5": "pcl5", "PANSI negative": "pansi_neg"}
+RACE_NAMES = {"Multiple Races": "Multiple races", "American Indian/Alaska Native": "American Indian or Alaska Native"}
+RACE_LAST = ["Something else", "Other", "Prefer not to answer", "Missing"]   # after the named groups, in this order
 
 
 def table1(table: pd.DataFrame, results: Path) -> None:
@@ -381,12 +383,19 @@ def table1(table: pd.DataFrame, results: Path) -> None:
         first = [c for o in (order or []) for c in present if c.lower() == o.lower()]
         return first + [c for c in present if c not in first]
 
-    def group(characteristic, label, order=None, names=None):
+    def group(characteristic, label, order=None, names=None, last=None):
+        """A bold heading and one row per category. With `last`, categories go in alphabetical order of their
+        shown names (JAMA style for race and ethnicity), and those in `last` (case ignored) follow in that order."""
         bold.add(len(rows))
         rows.append([label, *[""] * len(samples)])
         lower = {k.lower(): v for k, v in (names or {}).items()}
-        for category in categories(characteristic, order):
-            count(characteristic, category, lower.get(category.lower(), category))
+        shown = {c: lower.get(c.lower(), c) for c in categories(characteristic, order)}
+        found = list(shown)
+        if last is not None:
+            rank = {c.lower(): i for i, c in enumerate(last)}
+            found.sort(key=lambda c: (rank.get(c.lower(), -1), shown[c].casefold()))
+        for category in found:
+            count(characteristic, category, shown[category])
 
     def yes_no(characteristic, label, indent="   "):
         rows.append([f"{indent}{label}", *[""] * len(samples)])
@@ -395,7 +404,7 @@ def table1(table: pd.DataFrame, results: Path) -> None:
 
     mean("Age, y", "Age, y, mean (SD)")
     group("Gender", "Gender, n (%)")
-    group("Race", "Race, n (%)")
+    group("Race", "Race, n (%)", names=RACE_NAMES, last=RACE_LAST)
     group("Hispanic ethnicity", "Hispanic ethnicity, n (%)", ["yes"], {"yes": "Hispanic", "no": "Not Hispanic"})
     group("Education", "Education, n (%)", EDUCATION, EDUCATION_SHORT)
     group("Department type", "Care setting, n (%)", list(SETTINGS), SETTINGS)
