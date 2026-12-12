@@ -44,6 +44,9 @@ def _outputs(folder):
                        sd=1077.5),
                   *[dict(sample="analysis", characteristic="Note written with ambient AI scribe", category=c, n=n,
                          pct=n) for c, n in (("No", 90), ("Missing", 10), ("Yes", 0))],
+                  *[dict(sample="analysis", characteristic="Race", category=c, n=n, pct=n)
+                    for c, n in (("White", 50), ("Something else", 5), ("Asian", 20), ("Multiple Races", 10),
+                                 ("Prefer not to answer", 2), ("American Indian/Alaska Native", 1))],
                   dict(sample="all index notes", characteristic="Participants", category="", n=150)]).to_csv(
         folder / "table1.csv", index=False)
 
@@ -77,6 +80,9 @@ def test_each_figure_and_its_data(tmp_path, monkeypatch):
     assert rows.loc["UHS (student health)"].tolist()[0] == "5 (3)"                # rounded half up, once
     assert rows.loc["Age, y, mean (SD)"].tolist()[0] == "35.2 (14.9)"
     assert rows.loc["Length, words, mean (SD)"].tolist()[0] == "1,621 (1,078)"
+    race = labels.index("Race, n (%)")                       # JAMA: alphabetical, catch-all answers last
+    assert labels[race + 1:race + 7] == ["American Indian or Alaska Native", "Asian", "Multiple races", "White",
+                                         "Something else", "Prefer not to answer"]
     table2 = pd.read_csv(results / "table2_data.csv")
     assert table2.iloc[0].tolist()[:1] + table2.iloc[0].tolist()[2:] == [
         "Depression (PHQ-9)", ".30 (.10 to .50)", 90, ".20 (.05 to .35)"]
