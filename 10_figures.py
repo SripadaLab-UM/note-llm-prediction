@@ -42,7 +42,7 @@ QUESTIONNAIRES = {"phq9": "Depression (PHQ-9)", "gad7": "Anxiety (GAD-7)", "pcl5
 VERSIONS = {"raw": "Raw", "regex": "Regex", "rules": "Regex\n+ rules", "llm_rules": "LLM\n+ rules",
             "llm_rules_deid": "De-\nidentified", "no_assessment_deid": "No\nassessment"}
 WAVES = {"week6": "Week 6", "week18": "Week 18"}
-SAMPLES = {"analysis": "All participants", "baseline before the note": "Baseline survey before the note"}
+SAMPLES = {"analysis": "All participants", "baseline before the note": "Baseline survey before the intake visit"}
 SHOWN = {"note": 60, "baseline survey": 100}   # Figure 1B draws a band with at least this many people
 SUB = (0.19, -0.19)                            # two estimates per forest row: upper and lower
 SEPARATOR = "#bfbfbf"
