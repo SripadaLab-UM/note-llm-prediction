@@ -16,7 +16,7 @@ Language models read each participant's intake note and answered the PHQ-9, GAD-
 - **Agreement.** LLM ratings agree with the baseline self-report: r = .48 to .61 across the four questionnaires (786 participants).
 - **Prediction.** The rating predicts self-report at week 6 beyond baseline symptoms, traits and demographics (partial r = .11 to .27, all four questionnaires); by week 18, only the PANSI negative subscale (partial r = .16; the others .05 to .07, not significant).
 - **Suicidal ideation.** Beyond baseline PANSI and demographics, adding the rating raises the AUC for later ideation by .04 at week 6 (95% CI .02 to .07) and .05 at week 18 (.02 to .10), and by .09 (.01 to .21) and .13 (.01 to .29) in people without ideation at baseline.
-- **Note type.** Agreement and prediction are similar for ambient AI and traditional notes, except that the rating predicts later PANSI negative scores more strongly from ambient AI notes (p = .02 at weeks 6 and 18; 75 and 58 ambient notes).
+- **Note type.** Agreement and prediction are similar for ambient AI and conventional notes, except that the rating predicts later PANSI negative scores more strongly from ambient AI notes (p = .02 at weeks 6 and 18; 75 and 58 ambient notes).
 
 ## How it works
 
@@ -33,7 +33,7 @@ flowchart TB
         S6["<b>06</b><br/>Agreement with baseline"]
         S7["<b>07</b><br/>Prediction beyond baseline"]
         S8["<b>08</b><br/>Later suicidal ideation"]
-        S9["<b>09</b><br/>Ambient vs traditional"]
+        S9["<b>09</b><br/>Ambient vs conventional"]
         S11["<b>11</b><br/>Supplementary analyses"]
         S5 ~~~ S6 ~~~ S7 ~~~ S8 ~~~ S9 ~~~ S11
     end
@@ -79,7 +79,7 @@ Figures and tables from the study data. The values each one shows are in `result
 ![Figure 4](results/figure4.png)
 
 ---
-### Results by note type: ambient AI documentation or traditional
+### Results by note type: ambient AI documentation or conventional
 
 ![eFigure 1](results/efigure1.png)
 
