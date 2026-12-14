@@ -3,7 +3,7 @@
 
     python 06_concurrent_validity.py <input folder> <step 01 output folder> <output folder>
 
-r and demographics-adjusted partial r per note version, and Figure 2's bins and line.
+r and demographics-adjusted partial r per note version, and Figure 1's bins and line.
 
 Writes to the output folder:
     concurrent.csv       version, questionnaire, score, n, r, lo, hi, p, n_adjusted, r_adjusted, lo_adjusted,

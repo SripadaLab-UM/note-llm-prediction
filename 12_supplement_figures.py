@@ -8,7 +8,7 @@ with its cells in <name>_data.csv. Items whose step 11 output is missing are ski
     supplement_floor                 partial r beside the ordinal partial Spearman
     supplement_floor_tobit           PANSI negative: Tobit model censored at the floor
     supplement_floor_split           PANSI negative: partial r without and with ideation at baseline
-    supplement_global                Figure 2 for the global rating
+    supplement_global                Figure 1 for the global rating
     supplement_global_table          agreement and prediction, global rating and item sum
     supplement_subgroups             prediction within each group
     supplement_subgroups_interaction interaction p per group variable

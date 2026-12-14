@@ -56,16 +56,16 @@ def test_each_figure_and_its_data(tmp_path, monkeypatch):
     monkeypatch.setattr("sys.argv", ["10_figures.py", str(tmp_path), str(tmp_path / "results")])
     step.main()
     results = tmp_path / "results"
-    for name in ("figure1", "figure1a", "figure1b", "figure2", "figure3", "figure4", "table1", "table2"):
+    for name in ("figure3", "figure3a", "figure3b", "figure1", "figure2", "figure4", "table1", "table2"):
         assert (results / f"{name}.png").stat().st_size > 0 and (results / f"{name}.pdf").stat().st_size > 0
     assert not (results / "efigure1.png").exists()                  # step 09 outputs absent: skipped
-    figure1a = pd.read_csv(results / "figure1a_data.csv")
-    assert set(figure1a["covariates"]) == {"+ demographics"} and len(figure1a) == 2 * 4 * 2
-    figure1b = pd.read_csv(results / "figure1b_data.csv")             # baseline bands under 100 people: not drawn
-    assert set(figure1b["line"]) == {"note"} and len(figure1b) == 4 * len(config.HORIZON_BANDS)
-    figure2 = pd.read_csv(results / "figure2_data.csv")
-    assert len(figure2) == 40 and set(figure2["agreement_partial_r"]) == {0.2} and set(figure2["agreement_n"]) == {100}
-    assert list(pd.read_csv(results / "figure3_data.csv").columns) == [
+    figure3a = pd.read_csv(results / "figure3a_data.csv")
+    assert set(figure3a["covariates"]) == {"+ demographics"} and len(figure3a) == 2 * 4 * 2
+    figure3b = pd.read_csv(results / "figure3b_data.csv")             # baseline bands under 100 people: not drawn
+    assert set(figure3b["line"]) == {"note"} and len(figure3b) == 4 * len(config.HORIZON_BANDS)
+    figure1 = pd.read_csv(results / "figure1_data.csv")
+    assert len(figure1) == 40 and set(figure1["agreement_partial_r"]) == {0.2} and set(figure1["agreement_n"]) == {100}
+    assert list(pd.read_csv(results / "figure2_data.csv").columns) == [
         "version", "questionnaire", "n_adjusted", "r_adjusted", "lo_adjusted", "hi_adjusted"]
     assert len(pd.read_csv(results / "figure4_data.csv")) == 4
     table1 = pd.read_csv(results / "table1_data.csv", keep_default_na=False)
@@ -105,7 +105,7 @@ def test_figure1a_draws_each_sample_in_its_color_and_row(tmp_path):
     prediction = pd.DataFrame([dict(sample=s, questionnaire=q, wave=w, covariates="+ demographics", n=100,
                                     r=0.3 if s == "analysis" else 0.25, lo=0.1, hi=0.5, p=0.01)
                                for s in step.SAMPLES for q in QUESTIONNAIRES for w in step.WAVES])
-    ax = _figure(step.figure1a, prediction, tmp_path)["fig"].axes[0]
+    ax = _figure(step.figure3a, prediction, tmp_path)["fig"].axes[0]
     top = len(QUESTIONNAIRES) - 1
     points = {(round(l.get_ydata()[0], 2), l.get_color()): l.get_xdata()[0] for l in ax.lines if l.get_marker() == "o"}
     assert points[(top + step.SUB[0], step.style.GROUPS[0])] == 0.3
@@ -143,7 +143,7 @@ def test_points_version_goes_to_the_outputs_folder(tmp_path, monkeypatch):
     monkeypatch.setattr("sys.argv", ["10_figures.py", str(tmp_path), str(tmp_path / "results"), "--points", "in"])
     step.main()
     assert scores == ["item_sum", "global"]
-    for name in ("figure2_points", "supplement_global_points"):
+    for name in ("figure1_points", "supplement_global_points"):
         assert (tmp_path / f"{name}.png").stat().st_size > 0
         assert not (tmp_path / "results" / f"{name}.png").exists()
 
@@ -164,7 +164,7 @@ def test_points_refused_when_results_is_the_outputs_folder(tmp_path, monkeypatch
     monkeypatch.setattr("sys.argv", ["10_figures.py", str(tmp_path), str(tmp_path), "--points", "in"])
     with pytest.raises(SystemExit):
         step.main()
-    assert not (tmp_path / "figure2_points.png").exists()
+    assert not (tmp_path / "figure1_points.png").exists()
 
 
 def test_figure4_axis_holds_every_auc(tmp_path):
@@ -203,18 +203,18 @@ def _concurrent(r=0.5, lo=0.4, hi=0.6, versions=None):
 
 def test_figure3_without_the_raw_version(tmp_path):
     concurrent = _concurrent(versions=[config.PRIMARY_VERSION])
-    assert _figure(step.figure3, concurrent, tmp_path)["ax"] is not None
+    assert _figure(step.figure2, concurrent, tmp_path)["ax"] is not None
 
 
 def test_figure3_y_axis_from_zero_to_point_eight(tmp_path):
-    assert _figure(step.figure3, _concurrent(lo=0.4), tmp_path)["ax"].get_ylim() == pytest.approx((0, 0.8))
-    assert _figure(step.figure3, _concurrent(lo=-0.1), tmp_path)["ax"].get_ylim()[0] < -0.1
+    assert _figure(step.figure2, _concurrent(lo=0.4), tmp_path)["ax"].get_ylim() == pytest.approx((0, 0.8))
+    assert _figure(step.figure2, _concurrent(lo=-0.1), tmp_path)["ax"].get_ylim()[0] < -0.1
 
 
 def test_figure3_primary_label_and_partial_r(tmp_path):
     concurrent = _concurrent()
     concurrent[["r_adjusted", "lo_adjusted", "hi_adjusted"]] = [0.2, 0.1, 0.3]   # the figure plots the partial r
-    drawn = _figure(step.figure3, concurrent, tmp_path)
+    drawn = _figure(step.figure2, concurrent, tmp_path)
     assert "Primary" in [text.get_text() for text in drawn["ax"].texts]
     ys = np.concatenate([np.asarray(line.get_ydata(), float) for line in drawn["ax"].lines
                          if len(line.get_ydata()) == len(step.VERSIONS)])
@@ -260,7 +260,7 @@ def test_points_with_one_self_report_value(tmp_path, monkeypatch):
     pd.DataFrame({"person": ["p"]}).to_csv(tmp_path / "sample.csv", index=False)
     monkeypatch.setattr("sys.argv", ["10_figures.py", str(tmp_path), str(tmp_path / "results"), "--points", "in"])
     step.main()
-    assert (tmp_path / "figure2_points.png").stat().st_size > 0
+    assert (tmp_path / "figure1_points.png").stat().st_size > 0
 
 
 def _horizon(hidden):
@@ -272,7 +272,7 @@ def _horizon(hidden):
 def test_figure1b_breaks_the_line_at_a_hidden_band_and_bars_a_lone_point(tmp_path):
     bands = list(config.HORIZON_BANDS)
     hidden = {("phq9", bands[1]), ("gad7", bands[0]), ("gad7", bands[2]), ("gad7", bands[3])}
-    axes = _figure(step.figure1b, _horizon(hidden), tmp_path)["fig"].axes
+    axes = _figure(step.figure3b, _horizon(hidden), tmp_path)["fig"].axes
     line = [l for l in axes[0].lines if len(l.get_ydata()) == len(bands)][0]
     assert np.isnan(np.asarray(line.get_ydata(), float)[1])           # PHQ-9: no line across the hidden band
     bars = [c for c in axes[1].containers if hasattr(c, "lines") and len(c.lines[2])]
@@ -284,7 +284,7 @@ def test_figure1b_breaks_the_line_at_a_hidden_band_and_bars_a_lone_point(tmp_pat
 def test_figure1b_axis_holds_a_low_interval(tmp_path):
     horizon = _horizon(set())
     horizon.loc[0, ["r", "lo"]] = [-0.2, -0.42]
-    ax = _figure(step.figure1b, horizon, tmp_path)["ax"]
+    ax = _figure(step.figure3b, horizon, tmp_path)["ax"]
     assert ax.get_ylim()[0] < -0.42 and all(t <= ax.get_ylim()[1] for t in ax.get_yticks())
 
 
