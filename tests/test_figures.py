@@ -72,7 +72,7 @@ def test_each_figure_and_its_data(tmp_path, monkeypatch):
     assert list(table1.columns[1:]) == ["Analysis sample (n=100)", "All index notes (n=150)"]
     rows = table1.set_index(table1.columns[0])
     labels = list(rows.index)
-    assert labels.index("RUB Clinics (psychiatry)") < labels.index("BHCC (primary care)")   # fixed order, any case
+    assert labels.index("Outpatient psychiatry") < labels.index("BHCC (primary care)")   # fixed order, any case
     assert rows.loc["BHCC (primary care)"].tolist() == ["40 (40)", "0 (0)"]
     assert labels[labels.index("Ambient AI scribe, n (%)") + 1:][:3] == ["Yes", "No", "Missing"]
     assert rows.loc["Missing"].tolist()[0] == "10 (10)" and rows.loc["Yes"].tolist()[0] == "0 (0)"
