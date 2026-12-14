@@ -461,7 +461,8 @@ def setting_casemix(table: pd.DataFrame, results: Path) -> None:
     order = [s for o in figures.SETTINGS for s in present if s.lower() == o.lower()]
     order += [s for s in present if s not in order]
     columns = [(table["setting"] == "all settings", "All")]
-    columns += [(table["setting"] == s, setting_name(s).replace(" (", "\n(")) for s in order]
+    head = lambda s: s.replace(" (", "\n(") if " (" in s else s.replace(" ", "\n", 1)   # two header lines
+    columns += [(table["setting"] == s, head(setting_name(s))) for s in order]
     casemix_table(table, columns, results, "supplement_setting_casemix")
 
 

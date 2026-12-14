@@ -339,7 +339,7 @@ EDUCATION = ["Less than a high school diploma", "High school graduate or GED", "
 EDUCATION_SHORT = {"Less than a high school diploma": "Less than high school",
                    "Some college credit, no degree": "Some college, no degree",
                    "Trade/technical/vocational training": "Trade or vocational training"}
-SETTINGS = {"RUB Clinics": "RUB Clinics (psychiatry)", "UHS": "UHS (student health)",
+SETTINGS = {"RUB Clinics": "Outpatient psychiatry", "UHS": "UHS (student health)",
             "BHCC": "BHCC (primary care)"}   # care settings, in this order
 BASELINES = {"PHQ-9": "phq9", "GAD-7": "gad7", "PCL-5": "pcl5", "PANSI negative": "pansi_neg"}
 RACE_NAMES = {"Multiple Races": "Multiple races", "American Indian/Alaska Native": "American Indian or Alaska Native"}
