@@ -13,7 +13,7 @@ Writes to the output folder:
                          Tobit model censored at the floor (likelihood-ratio test of the score; analysis sample,
                          blank unless both fits converge)
     global_rating.csv    prediction by the item sum and by the global rating, both samples
-    global_rating_bins.csv  Figure 2's bins and line for the global rating
+    global_rating_bins.csv  Figure 1's bins and line for the global rating
     subgroups.csv        agreement, prediction and ideation AUC gain within age band, gender, race, Hispanic
                          ethnicity, education and care setting; interaction p per group variable
     setting_casemix.csv  case mix by care setting

@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Step 07: does the language-model score predict later self-report beyond baseline (Figure 1)?
+"""Step 07: does the language-model score predict later self-report beyond baseline (Figure 3)?
 
     python 07_prediction.py <input folder> <step 01 output folder> <output folder>
 
-Partial r with later self-report beyond baseline, overall and by weeks from the note to the survey (Figure 1B).
+Partial r with later self-report beyond baseline, overall and by weeks from the note to the survey (Figure 3B).
 
 Writes to the output folder:
     prediction.csv  sample, questionnaire, wave, covariates, n, r, lo, hi, p, r2_without, r2_with, delta_r2

@@ -3,16 +3,16 @@
 
     python 10_figures.py <step outputs folder> <results folder> [--points <input folder>]
 
-Reads steps 05-09's outputs, skipping figures without inputs; --points writes figure2_points and
-supplement_global_points (Figure 2 and the supplement's global rating, a dot per person) to outputs only. Each
+Reads steps 05-09's outputs, skipping figures without inputs; --points writes figure1_points and
+supplement_global_points (Figure 1 and the supplement's global rating, a dot per person) to outputs only. Each
 figure as PNG (300 dpi) and PDF at the printed size, with the values it plots in <name>_data.csv.
 
 Writes to the results folder:
-    figure1         Figure 1: figure1a over figure1b
-    figure1a        prediction beyond baseline (step 07)
-    figure1b        prediction by time to the later survey (step 07)
-    figure2         LLM rating by bin of the baseline self-report (step 06)
-    figure3         agreement with the baseline self-report by note version (step 06)
+    figure1         LLM rating by bin of the baseline self-report (step 06)
+    figure2         agreement with the baseline self-report by note version (step 06)
+    figure3         Figure 3: figure3a over figure3b
+    figure3a        prediction beyond baseline (step 07)
+    figure3b        prediction by time to the later survey (step 07)
     figure4         prediction of later suicidal ideation (step 08); * bootstrap p of the gain < .05
     efigure1        results by note type (step 09)
     table1, table2  participant characteristics (step 05), agreement at the primary version (step 06); also CSV
@@ -43,7 +43,7 @@ VERSIONS = {"raw": "Raw", "regex": "Regex", "rules": "Regex\n+ rules", "llm_rule
             "llm_rules_deid": "De-\nidentified", "no_assessment_deid": "No\nassessment"}
 WAVES = {"week6": "Week 6", "week18": "Week 18"}
 SAMPLES = {"analysis": "All participants", "baseline before the note": "Baseline survey before the intake visit"}
-SHOWN = {"note": 60, "baseline survey": 100}   # Figure 1B draws a band with at least this many people
+SHOWN = {"note": 60, "baseline survey": 100}   # Figure 3B draws a band with at least this many people
 SUB = (0.19, -0.19)                            # two estimates per forest row: upper and lower
 SEPARATOR = "#bfbfbf"
 
@@ -71,7 +71,7 @@ def save(fig, data: pd.DataFrame, results: Path, name: str) -> None:
     data.to_csv(results / f"{name}_data.csv", index=False)
 
 
-def figure1a(prediction: pd.DataFrame, results: Path) -> None:
+def figure3a(prediction: pd.DataFrame, results: Path) -> None:
     data = prediction[prediction["covariates"] == "+ demographics"].copy()
     qs = list(QUESTIONNAIRES)
     fig, axes = plt.subplots(1, len(WAVES), figsize=style.size("full", 0.5), sharey=True)
@@ -105,10 +105,10 @@ def figure1a(prediction: pd.DataFrame, results: Path) -> None:
     label = fig.supxlabel("Partial r", fontsize=style.SIZE["label"], fontweight="bold")
     fig.tight_layout(w_pad=4)
     style.sublabel(fig, label, style.CONTROLS)
-    save(fig, data, results, "figure1a")
+    save(fig, data, results, "figure3a")
 
 
-def figure1b(horizon: pd.DataFrame, results: Path) -> None:
+def figure3b(horizon: pd.DataFrame, results: Path) -> None:
     bands = list(config.HORIZON_BANDS)
     edges = [low for low, _ in config.HORIZON_BANDS.values()][1:]
     data = horizon[horizon["n"] >= horizon["line"].map(SHOWN)].copy()
@@ -157,7 +157,7 @@ def figure1b(horizon: pd.DataFrame, results: Path) -> None:
                                      "\n+ time gaps (baseline to note, baseline to follow-up)")],
                loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=1)
     fig.tight_layout(h_pad=2.2, w_pad=1.5)
-    save(fig, data, results, "figure1b")
+    save(fig, data, results, "figure3b")
 
 
 def agreement_text(row) -> str:
@@ -166,7 +166,7 @@ def agreement_text(row) -> str:
 
 def scatter_panel(ax, q: str, title: str, low: float, top: float, concurrent: pd.DataFrame | None,
                   score: str = "item sum") -> None:
-    """Shared axes, the agreement text and n for one Figure 2 panel."""
+    """Shared axes, the agreement text and n for one Figure 1 panel."""
     if concurrent is not None:
         row = concurrent[(concurrent["version"] == config.PRIMARY_VERSION) & (concurrent["score"] == score)
                          & (concurrent["questionnaire"] == q)]
@@ -184,7 +184,7 @@ def scatter_panel(ax, q: str, title: str, low: float, top: float, concurrent: pd
     ax.set_title(title)
 
 
-def figure2(bins: pd.DataFrame, concurrent: pd.DataFrame | None, results: Path) -> None:
+def figure1(bins: pd.DataFrame, concurrent: pd.DataFrame | None, results: Path) -> None:
     fig, axes = plt.subplots(2, 2, figsize=style.size("full", 0.92))
     for ax, (q, title) in zip(axes.ravel(), QUESTIONNAIRES.items()):
         rows = bins[bins["questionnaire"] == q]
@@ -207,15 +207,15 @@ def figure2(bins: pd.DataFrame, concurrent: pd.DataFrame | None, results: Path) 
         printed = printed[["questionnaire", "n", "r", "r_adjusted"]].rename(
             columns={"n": "agreement_n", "r": "agreement_r", "r_adjusted": "agreement_partial_r"})
         data = bins.merge(printed, on="questionnaire", how="left")
-    save(fig, data, results, "figure2")
+    save(fig, data, results, "figure1")
 
 
-POINTS = {"figure2_points": ("item_sum", "Self-report", "LLM rating"),
+POINTS = {"figure1_points": ("item_sum", "Self-report", "LLM rating"),
           "supplement_global_points": ("global", "Baseline survey", "LLM global rating")}
 
 
-def figure2_points(inputs: Path, outputs: Path, concurrent: pd.DataFrame | None) -> None:
-    """Figure 2 and the supplement's global rating with one dot per person (jittered sideways) and the least-squares
+def figure1_points(inputs: Path, outputs: Path, concurrent: pd.DataFrame | None) -> None:
+    """Figure 1 and the supplement's global rating with one dot per person (jittered sideways) and the least-squares
     line fitted to the dots, from the lowest to the highest self-report. Participant-level: outputs folder only."""
     step06 = importlib.import_module("06_concurrent_validity")
     tables = read_inputs(inputs, ["participants", "llm_items", "llm_global"])
@@ -246,7 +246,7 @@ def points(people: dict, concurrent: pd.DataFrame | None, score: str, xlabel: st
     style.save(fig, path)
 
 
-def figure3(concurrent: pd.DataFrame, results: Path) -> None:
+def figure2(concurrent: pd.DataFrame, results: Path) -> None:
     data = concurrent[concurrent["score"] == "item sum"].copy()
     fig, ax = plt.subplots(figsize=style.size("full", 0.55))
     x = np.arange(len(VERSIONS))
@@ -284,7 +284,7 @@ def figure3(concurrent: pd.DataFrame, results: Path) -> None:
     fig.text(box.x1 + 0.003, (box.y0 + box.y1) / 2, style.DEMOGRAPHICS, rotation=90, ha="left", va="center",
              fontsize=style.SIZE["legend"])
     save(fig, data[["version", "questionnaire", "n_adjusted", "r_adjusted", "lo_adjusted", "hi_adjusted"]], results,
-         "figure3")
+         "figure2")
 
 
 def figure4(ideation: pd.DataFrame, results: Path) -> None:
@@ -535,22 +535,22 @@ def main() -> None:
     if found["table1"] is not None:
         table1(found["table1"], a.results)
     if found["prediction"] is not None:
-        figure1a(found["prediction"], a.results)
+        figure3a(found["prediction"], a.results)
     if found["horizon"] is not None:
-        figure1b(found["horizon"], a.results)
+        figure3b(found["horizon"], a.results)
     if found["prediction"] is not None and found["horizon"] is not None:
-        style.stack(a.results, ["figure1a", "figure1b"], "figure1")
+        style.stack(a.results, ["figure3a", "figure3b"], "figure3")
     if found["concurrent_bins"] is not None:
-        figure2(found["concurrent_bins"], found["concurrent"], a.results)
+        figure1(found["concurrent_bins"], found["concurrent"], a.results)
     if found["concurrent"] is not None:
         table2(found["concurrent"], a.results)
-        figure3(found["concurrent"], a.results)
+        figure2(found["concurrent"], a.results)
     if found["ideation"] is not None:
         figure4(found["ideation"], a.results)
     if found["ambient_difference"] is not None:
         efigure1(found["ambient_difference"], a.results)
     if a.points:
-        figure2_points(a.points, a.outputs, found["concurrent"])
+        figure1_points(a.points, a.outputs, found["concurrent"])
     (a.results / "tables.md").write_text(tables(found["table1"], found["concurrent"]))
     print("\n".join(sorted(path.name for path in a.results.iterdir())))
 

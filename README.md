@@ -57,19 +57,19 @@ Figures and tables from the study data. The values each one shows are in `result
 ![Table 1](results/table1.png)
 
 ---
-### Prediction of later self-report beyond all baseline measures, and by time to the later survey
-
-![Figure 1](results/figure1.png)
-
----
 ### Concurrent validity of LLM ratings
 
-![Figure 2](results/figure2.png)
+![Figure 1](results/figure1.png)
 
 ![Table 2](results/table2.png)
 
 ---
 ### Agreement with baseline self-report across note versions
+
+![Figure 2](results/figure2.png)
+
+---
+### Prediction of later self-report beyond all baseline measures, and by time to the later survey
 
 ![Figure 3](results/figure3.png)
 
