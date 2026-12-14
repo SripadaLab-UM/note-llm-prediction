@@ -450,7 +450,7 @@ def table2(concurrent: pd.DataFrame, results: Path) -> None:
 
 def efigure1(difference: pd.DataFrame, results: Path) -> None:
     qs = list(QUESTIONNAIRES)
-    types = {"ambient AI": "Ambient AI note", "traditional": "Traditional note"}
+    types = {"ambient AI": "Ambient AI note", "traditional": "Conventional note"}
     panels = {"agreement": "Agreement", **WAVES}
     fig, axes = plt.subplots(1, len(panels), figsize=style.size("full", 0.6), sharey=True)
     shown = difference[difference["note_type"].isin(types)]
