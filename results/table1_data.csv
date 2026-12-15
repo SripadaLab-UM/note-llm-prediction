@@ -1,62 +1,58 @@
-,Analysis sample (n=786),"All index notes (n=1,142)"
-"Age, y, mean (SD)",35.2 (14.8),37.0 (15.7)
-"Gender, n (%)",,
-Female,546 (69),716 (63)
-Male,187 (24),265 (23)
-Genderqueer/Gender non-conforming,18 (2),27 (2)
-Multiple Genders,18 (2),21 (2)
-Trans male/Trans man,8 (1),8 (1)
-Prefer not to answer,7 (1),7 (1)
-Different identity,1 (<1),1 (<1)
-Trans female/Trans woman,1 (<1),1 (<1)
-Missing,0 (0),96 (8)
-"Race, n (%)",,
-American Indian or Alaska Native,1 (<1),3 (<1)
-Asian,108 (14),121 (11)
-Black or African American,74 (9),103 (9)
-Middle Eastern or North African,18 (2),21 (2)
-Multiple races,43 (5),51 (4)
-White,513 (65),713 (62)
-Something else,19 (2),23 (2)
-Prefer not to answer,10 (1),11 (1)
-Missing,0 (0),96 (8)
-"Hispanic ethnicity, n (%)",,
-Hispanic,70 (9),86 (8)
-Not Hispanic,716 (91),960 (84)
-Missing,0 (0),96 (8)
-"Education, n (%)",,
-Less than high school,20 (3),23 (2)
-High school graduate or GED,147 (19),180 (16)
-"Some college, no degree",149 (19),197 (17)
-Trade or vocational training,16 (2),29 (3)
-Associate degree,66 (8),91 (8)
-Bachelor's degree,210 (27),276 (24)
-Master's degree,139 (18),196 (17)
-Doctorate degree,39 (5),54 (5)
-Missing,0 (0),96 (8)
-"Care setting, n (%)",,
-Outpatient psychiatry,434 (55),666 (58)
-UHS (student health),273 (35),367 (32)
-BHCC (primary care),79 (10),109 (10)
-Intake note,,
-"Ambient AI scribe, n (%)",,
-Yes,103 (13),156 (14)
-No,682 (87),980 (86)
-Missing,1 (<1),6 (1)
-"Length, words, mean (SD)","1,621 (1,078)","1,658 (1,060)"
-"Baseline survey, mean (SD)",,
-Depression (PHQ-9),11.1 (6.0),11.1 (6.0)
-Anxiety (GAD-7),10.7 (5.8),10.6 (5.7)
-PTSD (PCL-5),31.2 (18.3); n=445,31.0 (18.3); n=601
-Suicidal ideation (PANSI−),10.7 (5.7),10.5 (5.5)
-"Any suicidal ideation, n (%)",,
-Yes,268 (34),348 (30)
-No,518 (66),697 (61)
-Missing,0 (0),97 (8)
-"Later survey completed, n (%)",,
-Week 6,,
-Yes,594 (76),766 (67)
-No,192 (24),376 (33)
-Week 18,,
-Yes,485 (62),664 (58)
-No,301 (38),478 (42)
+,Analysis sample (n=786),Week 6 prediction sample (n=582),Week 18 prediction sample (n=474)
+"Age, y, mean (SD)",35.2 (14.8),36.7 (15.1),37.3 (15.5)
+"Gender, n (%)",,,
+Female,546 (69),416 (71),336 (71)
+Male,187 (24),125 (21),106 (22)
+Genderqueer/Gender non-conforming,18 (2),17 (3),14 (3)
+Multiple Genders,18 (2),14 (2),12 (3)
+Trans male/Trans man,8 (1),8 (1),4 (1)
+Prefer not to answer,7 (1),0 (0),0 (0)
+Different identity,1 (<1),1 (<1),1 (<1)
+Trans female/Trans woman,1 (<1),1 (<1),1 (<1)
+"Race, n (%)",,,
+American Indian or Alaska Native,1 (<1),1 (<1),0 (0)
+Asian,108 (14),72 (12),57 (12)
+Black or African American,74 (9),55 (9),46 (10)
+Middle Eastern or North African,18 (2),12 (2),11 (2)
+Multiple races,43 (5),33 (6),29 (6)
+White,513 (65),394 (68),321 (68)
+Something else,19 (2),15 (3),10 (2)
+Prefer not to answer,10 (1),0 (0),0 (0)
+"Hispanic ethnicity, n (%)",,,
+Hispanic,70 (9),47 (8),35 (7)
+Not Hispanic,716 (91),535 (92),439 (93)
+"Education, n (%)",,,
+Less than high school,20 (3),16 (3),14 (3)
+High school graduate or GED,147 (19),93 (16),73 (15)
+"Some college, no degree",149 (19),104 (18),83 (18)
+Trade or vocational training,16 (2),11 (2),11 (2)
+Associate degree,66 (8),55 (9),43 (9)
+Bachelor's degree,210 (27),169 (29),136 (29)
+Master's degree,139 (18),104 (18),89 (19)
+Doctorate degree,39 (5),30 (5),25 (5)
+"Care setting, n (%)",,,
+Outpatient psychiatry,434 (55),343 (59),275 (58)
+UHS (student health),273 (35),175 (30),144 (30)
+BHCC (primary care),79 (10),64 (11),55 (12)
+Intake note,,,
+"Ambient AI scribe, n (%)",,,
+Yes,103 (13),75 (13),58 (12)
+No,682 (87),507 (87),416 (88)
+Missing,1 (<1),0 (0),0 (0)
+"Length, words, mean (SD)","1,621 (1,078)","1,684 (1,100)","1,673 (1,113)"
+"Baseline survey, mean (SD)",,,
+Depression (PHQ-9),11.1 (6.0),10.9 (5.9),10.9 (6.0)
+Anxiety (GAD-7),10.7 (5.8),10.5 (5.7),10.6 (5.7)
+PTSD (PCL-5),31.2 (18.3),30.7 (17.6),31.1 (18.0)
+"With a PCL-5 score, n",445,344,298
+Suicidal ideation (PANSI−),10.7 (5.7),10.6 (5.4),10.7 (5.7)
+"Any suicidal ideation, n (%)",,,
+Yes,268 (34),199 (34),157 (33)
+No,518 (66),383 (66),317 (67)
+"Later survey completed, n (%)",,,
+Week 6,,,
+Yes,594 (76),–,–
+No,192 (24),–,–
+Week 18,,,
+Yes,485 (62),–,–
+No,301 (38),–,–

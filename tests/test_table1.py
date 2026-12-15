@@ -7,8 +7,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from inputs import read_inputs
+
 step = importlib.import_module("05_table1")
 first = importlib.import_module("01_build_sample")
+prediction = importlib.import_module("07_prediction")
 
 
 def test_categories_with_exact_counts_and_missing_last():
@@ -49,7 +52,8 @@ def test_empty_sample_and_absent_measure():
 
 
 def _people(**columns):
-    base = dict(person=["A", "B", "C"], analysis=True, eligible=True, ambient=[1.0, 0.0, np.nan],
+    base = dict(person=["A", "B", "C"], visit=["1", "2", "3"], analysis=True, eligible=True,
+                ambient=[1.0, 0.0, np.nan],
                 words=[60.0, 70.0, 80.0], note_day=[10.0, 10.0, 10.0], day_baseline=[4.0, 30.0, 10.0],
                 day_week6=[50.0, 40.0, np.nan], day_week18=[130.0, 30.0, 120.0], day_month12=np.nan,
                 pansi_neg_total_baseline=[8.0, 9.0, np.nan], phq9_total_baseline=[5.0, 10.0, 15.0])
@@ -62,8 +66,12 @@ def _participants(people=("A", "B", "C")):
                          "hispanic": "no", "education": "Doctorate", "department_type": "UHS"})
 
 
+def _scores():
+    return pd.DataFrame({"person": ["A", "B", "C"], "visit": ["1", "2", "3"], "llm_phq9": [4.0, 6.0, np.nan]})
+
+
 def test_rows_and_timing():
-    table, times = step.build(_people(), _participants())
+    table, times = step.build(_people(), _participants(), _scores())
     rows = table[table["sample"] == "analysis"].set_index(["characteristic", "category"])["n"]
     assert rows[("Any suicidal ideation at baseline", "Yes")] == 1          # 9 is above 8
     assert rows[("Any suicidal ideation at baseline", "No")] == 1           # 8 is not
@@ -82,7 +90,7 @@ def test_rows_and_timing():
 
 def test_person_missing_from_participants_stops():
     with pytest.raises(ValueError, match="not in participants.csv"):
-        step.build(_people(), _participants(("A", "B")))
+        step.build(_people(), _participants(("A", "B")), _scores())
 
 
 def test_runs_on_the_synthetic_folder(synthetic_folder, tmp_path, monkeypatch):
@@ -96,3 +104,12 @@ def test_runs_on_the_synthetic_folder(synthetic_folder, tmp_path, monkeypatch):
     assert (people["all index notes"], people["analysis"]) == (flow[3], flow[4])
     counts = table[table["category"].notna()].groupby(["sample", "characteristic"])["n"].sum()
     assert (counts == counts.index.get_level_values("sample").map(people)).all()   # categories add up to the sample
+    # the prediction samples are the size of step 07's main PHQ-9 model
+    tables = read_inputs(synthetic_folder, ["participants", "llm_items", "llm_global"])
+    sample = pd.read_csv(tmp_path / "01" / "sample.csv", dtype={"person": str, "visit": str}, keep_default_na=False,
+                         na_values=[""])
+    models = prediction.build(sample, tables)
+    main_model = models[(models["sample"] == "analysis") & (models["questionnaire"] == "phq9")
+                        & (models["covariates"] == "+ demographics")].set_index("wave")["n"]
+    assert people["week 6 prediction sample"] == main_model["week6"]
+    assert people["week 18 prediction sample"] == main_model["week18"]
