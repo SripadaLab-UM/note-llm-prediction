@@ -346,8 +346,9 @@ RACE_NAMES = {"Multiple Races": "Multiple races", "American Indian/Alaska Native
 RACE_LAST = ["Something else", "Other", "Prefer not to answer", "Missing"]   # after the named groups, in this order
 
 
-TABLE1_SAMPLES = {"analysis": "Analysis sample", "week 6 cohort": "Week 6 cohort",
-                  "week 18 cohort": "Week 18 cohort"}   # Table 1's columns; step 05 also writes "all index notes"
+TABLE1_SAMPLES = {"analysis": "Analysis sample", "week 6 cohort": "Week 6\nprediction sample",
+                  "week 18 cohort": "Week 18\nprediction sample"}   # Table 1's columns; step 05 also writes
+                                                                    # "all index notes"
 
 
 def table1(table: pd.DataFrame, results: Path) -> None:
@@ -356,9 +357,13 @@ def table1(table: pd.DataFrame, results: Path) -> None:
     get = {s: table[table["sample"] == s].set_index(["characteristic", "category"]) for s in samples}
     rows, bold = [], set()
 
-    def count(characteristic, category, label, indent="   "):
+    def count(characteristic, category, label, indent="   ", only=None):
+        """n (%) per sample; with `only`, other samples show a dash."""
         cells = []
         for s in samples:
+            if only is not None and s not in only:
+                cells.append("\u2013")
+                continue
             row = get[s].loc[(characteristic, category)] if (characteristic, category) in get[s].index else None
             if row is None or row["n"] == 0:
                 cells.append("0 (0)")
@@ -368,7 +373,7 @@ def table1(table: pd.DataFrame, results: Path) -> None:
                 cells.append(f"{int(row['n']):,} ({'<1' if row['pct'] < 0.5 else style.fixed(row['pct'])})")
         rows.append([f"{indent}{label}", *cells])
 
-    def mean(characteristic, label, with_n=False):
+    def mean(characteristic, label):
         cells = []
         for s in samples:
             row = get[s].loc[(characteristic, "")] if (characteristic, "") in get[s].index else None
@@ -377,7 +382,15 @@ def table1(table: pd.DataFrame, results: Path) -> None:
                 continue
             digits = 0 if row["mean"] > 100 else 1
             text = f"{style.fixed(row['mean'], digits)} ({style.fixed(row['sd'], digits)})"
-            cells.append(text + (f"; n={int(row['n']):,}" if with_n else ""))
+            cells.append(text)
+        rows.append([label, *cells])
+
+    def answered(characteristic, label):
+        """How many in each sample have a value (for a measure not everyone completed)."""
+        cells = []
+        for s in samples:
+            row = get[s].loc[(characteristic, "")] if (characteristic, "") in get[s].index else None
+            cells.append("\u2013" if row is None else f"{int(row['n']):,}")
         rows.append([label, *cells])
 
     def categories(characteristic, order=None):
@@ -401,10 +414,10 @@ def table1(table: pd.DataFrame, results: Path) -> None:
         for category in found:
             count(characteristic, category, shown[category])
 
-    def yes_no(characteristic, label, indent="   "):
+    def yes_no(characteristic, label, indent="   ", only=None):
         rows.append([f"{indent}{label}", *[""] * len(samples)])
         for category in categories(characteristic, ["Yes", "No", "Missing"]):
-            count(characteristic, category, category, indent + "   ")
+            count(characteristic, category, category, indent + "   ", only)
 
     mean("Age, y", "Age, y, mean (SD)")
     group("Gender", "Gender, n (%)")
@@ -419,18 +432,21 @@ def table1(table: pd.DataFrame, results: Path) -> None:
     bold.add(len(rows))
     rows.append(["Baseline survey, mean (SD)", *[""] * len(samples)])
     for name, q in BASELINES.items():
-        mean(f"Baseline {name}", f"   {QUESTIONNAIRES[q]}", with_n=q == "pcl5")
+        mean(f"Baseline {name}", f"   {QUESTIONNAIRES[q]}")
+        if q == "pcl5":                                                 # not everyone completed the PCL-5
+            answered(f"Baseline {name}", "      Completed, n")
     yes_no("Any suicidal ideation at baseline", "Any suicidal ideation, n (%)")
     bold.add(len(rows))
     rows.append(["Later survey completed, n (%)", *[""] * len(samples)])
     for wave in ("week 6", "week 18"):
-        yes_no(f"Completed {wave} survey after the note", wave[0].upper() + wave[1:])
+        yes_no(f"Completed {wave} survey after the note", wave[0].upper() + wave[1:], only=["analysis"])
+        # the prediction samples are defined by these surveys, so only the analysis sample is shown
     names = TABLE1_SAMPLES
     header = [""]
     for s in samples:
         n = get[s].loc[("Participants", ""), "n"] if ("Participants", "") in get[s].index else np.nan
         header.append(f"{names[s]}\n(n={int(n):,})" if pd.notna(n) else names[s])
-    style.table(rows, header, results / "table1", widths=[0.52, *[0.48 / len(samples)] * len(samples)], bold=bold)
+    style.table(rows, header, results / "table1", widths=[0.40, *[0.60 / len(samples)] * len(samples)], bold=bold)
 
 
 def count_text(n) -> str:

@@ -70,7 +70,7 @@ def test_each_figure_and_its_data(tmp_path, monkeypatch):
         "version", "questionnaire", "n_adjusted", "r_adjusted", "lo_adjusted", "hi_adjusted"]
     assert len(pd.read_csv(results / "figure4_data.csv")) == 4
     table1 = pd.read_csv(results / "table1_data.csv", keep_default_na=False)
-    assert list(table1.columns[1:]) == ["Analysis sample (n=100)", "Week 6 cohort (n=80)"]   # all index notes: CSV only
+    assert list(table1.columns[1:]) == ["Analysis sample (n=100)", "Week 6 prediction sample (n=80)"]   # all index notes: CSV only
     rows = table1.set_index(table1.columns[0])
     labels = list(rows.index)
     assert labels.index("Outpatient psychiatry") < labels.index("BHCC (primary care)")   # fixed order, any case
