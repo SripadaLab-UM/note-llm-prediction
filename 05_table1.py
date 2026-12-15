@@ -110,9 +110,7 @@ def note_scores(llm_items: pd.DataFrame, llm_global: pd.DataFrame) -> pd.DataFra
 
 
 def prediction_samples(people: pd.DataFrame) -> pd.DataFrame:
-    """Who is in step 07's main PHQ-9 prediction model at week 6 and at week 18: analysis-sample participants with
-    the note's LLM score, that week's PHQ-9 score and every covariate step 07 adjusts for. (At the time of writing,
-    the GAD-7 and PANSI negative models have the same people; the PCL-5 models have fewer.)"""
+    """Participants in step 07's fully adjusted PHQ-9 model at week 6 and week 18."""
     demographics = demographic_codes(people)                        # age, gender, race, ... coded as in step 07
     values = people.drop(columns=demographics.columns, errors="ignore").join(demographics)
     covariates = prediction_covariates("phq9", "+ demographics")    # baseline scales, traits and demographics
