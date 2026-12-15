@@ -346,9 +346,9 @@ RACE_NAMES = {"Multiple Races": "Multiple races", "American Indian/Alaska Native
 RACE_LAST = ["Something else", "Other", "Prefer not to answer", "Missing"]   # after the named groups, in this order
 
 
-TABLE1_SAMPLES = {"analysis": "Analysis sample", "week 6 cohort": "Week 6\nprediction sample",
-                  "week 18 cohort": "Week 18\nprediction sample"}   # Table 1's columns; step 05 also writes
-                                                                    # "all index notes"
+TABLE1_SAMPLES = {"analysis": "Analysis sample", "week 6 prediction sample": "Week 6\nprediction sample",
+                  "week 18 prediction sample": "Week 18\nprediction sample"}   # Table 1's columns; step 05 also
+                                                                              # writes "all index notes"
 
 
 def table1(table: pd.DataFrame, results: Path) -> None:
@@ -434,18 +434,17 @@ def table1(table: pd.DataFrame, results: Path) -> None:
     for name, q in BASELINES.items():
         mean(f"Baseline {name}", f"   {QUESTIONNAIRES[q]}")
         if q == "pcl5":                                                 # not everyone completed the PCL-5
-            answered(f"Baseline {name}", "      Completed, n")
+            answered(f"Baseline {name}", "      With a PCL-5 score, n")
     yes_no("Any suicidal ideation at baseline", "Any suicidal ideation, n (%)")
     bold.add(len(rows))
     rows.append(["Later survey completed, n (%)", *[""] * len(samples)])
     for wave in ("week 6", "week 18"):
         yes_no(f"Completed {wave} survey after the note", wave[0].upper() + wave[1:], only=["analysis"])
         # the prediction samples are defined by these surveys, so only the analysis sample is shown
-    names = TABLE1_SAMPLES
     header = [""]
     for s in samples:
         n = get[s].loc[("Participants", ""), "n"] if ("Participants", "") in get[s].index else np.nan
-        header.append(f"{names[s]}\n(n={int(n):,})" if pd.notna(n) else names[s])
+        header.append(f"{TABLE1_SAMPLES[s]}\n(n={int(n):,})" if pd.notna(n) else TABLE1_SAMPLES[s])
     style.table(rows, header, results / "table1", widths=[0.40, *[0.60 / len(samples)] * len(samples)], bold=bold)
 
 

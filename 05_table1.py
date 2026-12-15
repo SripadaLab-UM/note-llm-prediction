@@ -15,11 +15,12 @@ import pandas as pd
 
 import config
 from inputs import read_inputs
-from scores import demographic_codes
+from scores import demographic_codes, llm_scores
 
 prediction_covariates = importlib.import_module("07_prediction").covariates
-SAMPLES = {"analysis": "analysis", "week 6 cohort": "cohort_week6", "week 18 cohort": "cohort_week18",
-           "all index notes": "eligible"}    # flag column: sample.csv's, or cohorts() for the two cohorts
+SAMPLES = {"analysis": "analysis", "week 6 prediction sample": "model_week6",
+           "week 18 prediction sample": "model_week18", "all index notes": "eligible"}
+# flag column: sample.csv's, or prediction_samples() for the two prediction samples
 CATEGORIES = {"Gender": "gender", "Race": "race", "Hispanic ethnicity": "hispanic", "Education": "education",
               "Department type": "department_type"}
 SCORES = {"PHQ-9": "phq9_total", "GAD-7": "gad7_total", "PCL-5": "pcl5_total", "PANSI negative": "pansi_neg_total",
@@ -101,29 +102,38 @@ def timing(people: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def cohorts(people: pd.DataFrame) -> pd.DataFrame:
-    """Who is in step 07's main prediction model at week 6 and at week 18: analysis-sample participants with that
-    week's PHQ-9 score and every covariate step 07 adjusts for. (Every analysis-sample note has an LLM score, so that
-    needs no check.) The GAD-7 and PANSI negative models use the same people; the PCL-5 models use fewer."""
+def note_scores(llm_items: pd.DataFrame, llm_global: pd.DataFrame) -> pd.DataFrame:
+    """Each note's PHQ-9 LLM score at the primary version: the predictor in step 07's PHQ-9 models."""
+    llm = llm_scores(llm_items, llm_global)
+    llm = llm[(llm["version"] == config.PRIMARY_VERSION) & (llm["questionnaire"] == "phq9")]
+    return llm[["person", "visit", "item_sum"]].rename(columns={"item_sum": "llm_phq9"})
+
+
+def prediction_samples(people: pd.DataFrame) -> pd.DataFrame:
+    """Who is in step 07's main PHQ-9 prediction model at week 6 and at week 18: analysis-sample participants with
+    the note's LLM score, that week's PHQ-9 score and every covariate step 07 adjusts for. (At the time of writing,
+    the GAD-7 and PANSI negative models have the same people; the PCL-5 models have fewer.)"""
     demographics = demographic_codes(people)                        # age, gender, race, ... coded as in step 07
     values = people.drop(columns=demographics.columns, errors="ignore").join(demographics)
     covariates = prediction_covariates("phq9", "+ demographics")    # baseline scales, traits and demographics
     in_analysis = people["analysis"].fillna(False).astype(bool)
     out = pd.DataFrame(index=people.index)
     for wave in config.OUTCOME_WAVES:                                # week6, week18
-        needed = [f"phq9_total_{wave}"] + covariates
+        needed = ["llm_phq9", f"phq9_total_{wave}"] + covariates
         has_all = values.reindex(columns=needed).notna().all(axis=1)
-        out[f"cohort_{wave}"] = in_analysis & has_all
+        out[f"model_{wave}"] = in_analysis & has_all
     return out
 
 
-def build(sample: pd.DataFrame, participants: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Table 1 and timing for each sample."""
+def build(sample: pd.DataFrame, participants: pd.DataFrame,
+          scores: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Table 1 and timing for each sample. `scores`: note_scores()."""
     people = sample.merge(participants, on="person", how="left", validate="one_to_one", indicator=True)
     absent = int((people.pop("_merge") == "left_only").sum())
     if absent:
         raise ValueError(f"{absent} participants in sample.csv are not in participants.csv")
-    people = people.join(cohorts(people))
+    people = people.merge(scores, on=["person", "visit"], how="left", validate="one_to_one")   # the index note
+    people = people.join(prediction_samples(people))
     tables, times = [], []
     for name, flag in SAMPLES.items():
         chosen = people[people[flag]]
@@ -139,10 +149,12 @@ def main() -> None:
     ap.add_argument("step01", type=Path)
     ap.add_argument("outputs", type=Path)
     a = ap.parse_args()
-    participants = read_inputs(a.inputs, ["participants"])["participants"]
+    tables = read_inputs(a.inputs, ["participants", "llm_items", "llm_global"])
+    participants = tables["participants"]
     sample = pd.read_csv(a.step01 / "sample.csv", dtype={"person": str, "visit": str}, keep_default_na=False,
                          na_values=[""])
-    table, times = build(sample, participants.drop(columns="index_day"))
+    scores = note_scores(tables["llm_items"], tables["llm_global"])
+    table, times = build(sample, participants.drop(columns="index_day"), scores)
     a.outputs.mkdir(parents=True, exist_ok=True)
     table.to_csv(a.outputs / "table1.csv", index=False)
     times.to_csv(a.outputs / "timing.csv", index=False)

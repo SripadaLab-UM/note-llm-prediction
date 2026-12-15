@@ -47,7 +47,12 @@ def _outputs(folder):
                   *[dict(sample="analysis", characteristic="Race", category=c, n=n, pct=n)
                     for c, n in (("White", 50), ("Something else", 5), ("Asian", 20), ("Multiple Races", 10),
                                  ("Prefer not to answer", 2), ("American Indian/Alaska Native", 1))],
-                  dict(sample="week 6 cohort", characteristic="Participants", category="", n=80),
+                  dict(sample="week 6 prediction sample", characteristic="Participants", category="", n=80),
+                  *[dict(sample=s, characteristic="Baseline PCL-5", category="", n=n, mean=30.0, sd=18.0)
+                    for s, n in (("analysis", 60), ("week 6 prediction sample", 45))],
+                  *[dict(sample=s, characteristic="Completed week 6 survey after the note", category=c, n=n, pct=p)
+                    for s, c, n, p in (("analysis", "Yes", 80, 80.0), ("analysis", "No", 20, 20.0),
+                                       ("week 6 prediction sample", "Yes", 80, 100.0))],
                   dict(sample="all index notes", characteristic="Participants", category="", n=150)]).to_csv(
         folder / "table1.csv", index=False)
 
@@ -70,13 +75,20 @@ def test_each_figure_and_its_data(tmp_path, monkeypatch):
         "version", "questionnaire", "n_adjusted", "r_adjusted", "lo_adjusted", "hi_adjusted"]
     assert len(pd.read_csv(results / "figure4_data.csv")) == 4
     table1 = pd.read_csv(results / "table1_data.csv", keep_default_na=False)
-    assert list(table1.columns[1:]) == ["Analysis sample (n=100)", "Week 6 prediction sample (n=80)"]   # all index notes: CSV only
+    # "all index notes" is in table1.csv only, not in the drawn table
+    assert list(table1.columns[1:]) == ["Analysis sample (n=100)", "Week 6 prediction sample (n=80)"]
     rows = table1.set_index(table1.columns[0])
     labels = list(rows.index)
     assert labels.index("Outpatient psychiatry") < labels.index("BHCC (primary care)")   # fixed order, any case
     assert rows.loc["BHCC (primary care)"].tolist() == ["40 (40)", "0 (0)"]
-    assert labels[labels.index("Ambient AI scribe, n (%)") + 1:][:3] == ["Yes", "No", "Missing"]
-    assert rows.loc["Missing"].tolist()[0] == "10 (10)" and rows.loc["Yes"].tolist()[0] == "0 (0)"
+    ambient = labels.index("Ambient AI scribe, n (%)")
+    assert labels[ambient + 1:ambient + 4] == ["Yes", "No", "Missing"]
+    assert table1.iloc[ambient + 3, 1] == "10 (10)" and table1.iloc[ambient + 1, 1] == "0 (0)"
+    pcl5 = labels.index("PTSD (PCL-5)")
+    assert table1.iloc[pcl5 + 1].tolist() == ["With a PCL-5 score, n", "60", "45"]
+    later = labels.index("Later survey completed, n (%)")
+    assert labels[later + 1:later + 4] == ["Week 6", "Yes", "No"]
+    assert table1.iloc[later + 2, 1:].tolist() == ["80 (80)", "\u2013"]     # the analysis sample only
     assert rows.loc["Depression (PHQ-9)"].tolist() == ["9.1 (5.0)", "\u2013"]
     assert rows.loc["UHS (student health)"].tolist()[0] == "5 (3)"                # rounded half up, once
     assert rows.loc["Age, y, mean (SD)"].tolist()[0] == "35.2 (14.9)"
