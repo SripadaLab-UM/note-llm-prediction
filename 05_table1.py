@@ -8,14 +8,18 @@ Writes to the output folder:
     timing.csv  sample, interval, n, median, q1, q3 (days); counts of the order of surveys and note
 """
 import argparse
+import importlib
 from pathlib import Path
 
 import pandas as pd
 
 import config
 from inputs import read_inputs
+from scores import demographic_codes
 
-SAMPLES = {"analysis": "analysis", "all index notes": "eligible"}    # column in sample.csv
+prediction_covariates = importlib.import_module("07_prediction").covariates
+SAMPLES = {"analysis": "analysis", "week 6 cohort": "cohort_week6", "week 18 cohort": "cohort_week18",
+           "all index notes": "eligible"}    # flag column: sample.csv's, or cohorts() for the two cohorts
 CATEGORIES = {"Gender": "gender", "Race": "race", "Hispanic ethnicity": "hispanic", "Education": "education",
               "Department type": "department_type"}
 SCORES = {"PHQ-9": "phq9_total", "GAD-7": "gad7_total", "PCL-5": "pcl5_total", "PANSI negative": "pansi_neg_total",
@@ -97,12 +101,29 @@ def timing(people: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def cohorts(people: pd.DataFrame) -> pd.DataFrame:
+    """Who is in step 07's main prediction model at week 6 and at week 18: analysis-sample participants with that
+    week's PHQ-9 score and every covariate step 07 adjusts for. (Every analysis-sample note has an LLM score, so that
+    needs no check.) The GAD-7 and PANSI negative models use the same people; the PCL-5 models use fewer."""
+    demographics = demographic_codes(people)                        # age, gender, race, ... coded as in step 07
+    values = people.drop(columns=demographics.columns, errors="ignore").join(demographics)
+    covariates = prediction_covariates("phq9", "+ demographics")    # baseline scales, traits and demographics
+    in_analysis = people["analysis"].fillna(False).astype(bool)
+    out = pd.DataFrame(index=people.index)
+    for wave in config.OUTCOME_WAVES:                                # week6, week18
+        needed = [f"phq9_total_{wave}"] + covariates
+        has_all = values.reindex(columns=needed).notna().all(axis=1)
+        out[f"cohort_{wave}"] = in_analysis & has_all
+    return out
+
+
 def build(sample: pd.DataFrame, participants: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Table 1 and timing for each sample."""
     people = sample.merge(participants, on="person", how="left", validate="one_to_one", indicator=True)
     absent = int((people.pop("_merge") == "left_only").sum())
     if absent:
         raise ValueError(f"{absent} participants in sample.csv are not in participants.csv")
+    people = people.join(cohorts(people))
     tables, times = [], []
     for name, flag in SAMPLES.items():
         chosen = people[people[flag]]

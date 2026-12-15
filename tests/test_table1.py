@@ -96,3 +96,8 @@ def test_runs_on_the_synthetic_folder(synthetic_folder, tmp_path, monkeypatch):
     assert (people["all index notes"], people["analysis"]) == (flow[3], flow[4])
     counts = table[table["category"].notna()].groupby(["sample", "characteristic"])["n"].sum()
     assert (counts == counts.index.get_level_values("sample").map(people)).all()   # categories add up to the sample
+    assert people["week 18 cohort"] <= people["week 6 cohort"] + people["analysis"]
+    assert 0 < people["week 6 cohort"] < people["analysis"] and 0 < people["week 18 cohort"] < people["analysis"]
+    completed = table[table["characteristic"] == "Completed week 6 survey after the note"].set_index(
+        ["sample", "category"])["n"]
+    assert completed[("week 6 cohort", "Yes")] == people["week 6 cohort"]          # every cohort member has week 6

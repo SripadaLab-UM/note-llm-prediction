@@ -346,9 +346,13 @@ RACE_NAMES = {"Multiple Races": "Multiple races", "American Indian/Alaska Native
 RACE_LAST = ["Something else", "Other", "Prefer not to answer", "Missing"]   # after the named groups, in this order
 
 
+TABLE1_SAMPLES = {"analysis": "Analysis sample", "week 6 cohort": "Week 6 cohort",
+                  "week 18 cohort": "Week 18 cohort"}   # Table 1's columns; step 05 also writes "all index notes"
+
+
 def table1(table: pd.DataFrame, results: Path) -> None:
     table = table.fillna({"category": ""})
-    samples = [s for s in ("analysis", "all index notes") if s in set(table["sample"])]
+    samples = [s for s in TABLE1_SAMPLES if s in set(table["sample"])]
     get = {s: table[table["sample"] == s].set_index(["characteristic", "category"]) for s in samples}
     rows, bold = [], set()
 
@@ -421,7 +425,7 @@ def table1(table: pd.DataFrame, results: Path) -> None:
     rows.append(["Later survey completed, n (%)", *[""] * len(samples)])
     for wave in ("week 6", "week 18"):
         yes_no(f"Completed {wave} survey after the note", wave[0].upper() + wave[1:])
-    names = {"analysis": "Analysis sample", "all index notes": "All index notes"}
+    names = TABLE1_SAMPLES
     header = [""]
     for s in samples:
         n = get[s].loc[("Participants", ""), "n"] if ("Participants", "") in get[s].index else np.nan
